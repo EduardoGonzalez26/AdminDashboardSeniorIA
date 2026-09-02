@@ -141,3 +141,15 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Variables de entorno
+.env
+
+# Cache local de npm (config global apunta aquí en este entorno)
+npm-cache/
+
+# Transcripciones / salidas del worker
+worker-data/
+
+# Grafo de conocimiento generado (graphify)
+graphify-out/

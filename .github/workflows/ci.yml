@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Lint · Typecheck · Build · Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # `next build` NO necesita secretos reales (la capa env es perezosa y el
+      # middleware arranca sin configuración). Se usan placeholders para evitar
+      # que el build falle en un entorno limpio. Railway provee los valores
+      # reales en su propio despliegue.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ vars.SUPABASE_SERVICE_ROLE_KEY || 'service_role_placeholder' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit (no-fail configurable)
+        shell: bash
+        run: |
+          set +e
+          npm audit --audit-level=high --omit=dev
+          code=$?
+          # ALLOW_AUDIT_FAIL=true => el audit NO rompe el CI (ver ADR-019: hay
+          # 1 high en Next 14/15 que solo se corrige con Next 16, breaking).
+          if [ "${ALLOW_AUDIT_FAIL:-true}" = "true" ]; then
+            echo "::warning::npm audit reportó vulnerabilidades (permitido por ALLOW_AUDIT_FAIL)."
+            exit 0
+          fi
+          exit "$code"
+        env:
+          ALLOW_AUDIT_FAIL: ${{ vars.ALLOW_AUDIT_FAIL || 'true' }}

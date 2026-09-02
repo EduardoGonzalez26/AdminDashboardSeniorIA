@@ -1,0 +1,81 @@
+"use client";
+
+import * as React from "react";
+import { Loader2 } from "lucide-react";
+import { resolverAlerta } from "@/actions/alertas";
+import { useServerAction } from "@/components/shared/use-server-action";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+export function ResolverAlertaDialog({
+  id,
+  trigger,
+}: {
+  id: string;
+  trigger: React.ReactNode;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [resolucion, setResolucion] = React.useState("");
+
+  const { run, isPending, error } = useServerAction(resolverAlerta, {
+    successMessage: "Alerta marcada como resuelta",
+  });
+
+  const handleConfirm = async () => {
+    const data = await run({ id, resolucion: resolucion.trim() || undefined });
+    if (data) setOpen(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Resolver alerta</DialogTitle>
+          <DialogDescription>
+            Marca esta alerta de bienestar como resuelta. La nota queda en auditoría.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <Label htmlFor="resolucion-alerta">Nota de resolución (opcional)</Label>
+          <Textarea
+            id="resolucion-alerta"
+            rows={3}
+            placeholder="Ej. se contactó al cuidador primario"
+            value={resolucion}
+            onChange={(e) => setResolucion(e.target.value)}
+          />
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+            disabled={isPending}
+          >
+            Cancelar
+          </Button>
+          <Button type="button" disabled={isPending} onClick={handleConfirm}>
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Resolver
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
