@@ -23,13 +23,10 @@
  */
 const ALLOWED_ACTION_ORIGINS = [
   "http://localhost:3000",
-  // TODO (secdevops): REEMPLAZAR `<app>` por el nombre real del servicio y
-  // DESCOMENTAR antes del primer deploy a producción. Por ahora NO hay dominio
-  // propio: se usará el dominio default de Railway (protocolo https:// y SIN
-  // barra final):
-  //   "https://<app>.up.railway.app",
-  // TODO (secdevops): al llegar el DOMINIO PROPIO (p. ej. admin.senior-ia.mx),
-  // reemplazar la entrada de Railway por el dominio definitivo.
+  "web-production-1c381.up.railway.app",
+  // Nota: Next.js 14.2 compara el `host` del header `Origin` (SIN protocolo),
+  // por eso las entradas van como hostname (sin "https://").
+  // Al llegar el DOMINIO PROPIO (p. ej. admin.senior-ia.mx), agregar su hostname.
 ];
 
 /** @type {import('next').NextConfig} */
