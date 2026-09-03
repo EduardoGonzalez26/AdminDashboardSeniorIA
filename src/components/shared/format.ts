@@ -3,12 +3,28 @@
  * dependencias del servidor). Locale `es-MX`.
  */
 
-const dateFmt = new Intl.DateTimeFormat("es-MX", {
+/**
+ * Zona horaria de la app. Configurable con `NEXT_PUBLIC_APP_TIMEZONE`.
+ * Default: America/Mexico_City (UTC-6). Otras: "America/Cancun" (UTC-5),
+ * "America/Tijuana" (UTC-8), "America/Hermosillo" (UTC-7).
+ */
+const TIMEZONE = process.env.NEXT_PUBLIC_APP_TIMEZONE || "America/Mexico_City";
+
+function withTz(opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat("es-MX", { ...opts, timeZone: TIMEZONE });
+  } catch {
+    // Fallback a la zona del entorno si el valor de TIMEZONE no es válido.
+    return new Intl.DateTimeFormat("es-MX", opts);
+  }
+}
+
+const dateFmt = withTz({
   dateStyle: "medium",
   timeStyle: "short",
 });
-const dateOnlyFmt = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" });
-const timeOnlyFmt = new Intl.DateTimeFormat("es-MX", { timeStyle: "short" });
+const dateOnlyFmt = withTz({ dateStyle: "medium" });
+const timeOnlyFmt = withTz({ timeStyle: "short" });
 
 /** Fecha + hora legibles (p. ej. "12 mar 2026, 09:30"). */
 export function formatDateTime(iso: string | null | undefined): string {
