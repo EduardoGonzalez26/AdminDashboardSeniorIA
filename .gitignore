@@ -1,5 +1,6 @@
 # Logs
-logs
+# Anclado a la raíz: no debe ignorar `src/app/(dashboard)/logs/` (ruta de la UI).
+/logs
 *.log
 npm-debug.log*
 yarn-debug.log*
