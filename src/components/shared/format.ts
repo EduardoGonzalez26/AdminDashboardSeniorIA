@@ -85,6 +85,23 @@ export function formatCurrency(value: number | null | undefined): string {
   return currencyFmt.format(value);
 }
 
+/**
+ * Placeholder textual para el costo cuando Twilio aún no lo factura (el worker
+ * lo rellena en el siguiente sync). Se usa junto a `formatCosto`.
+ */
+export const COSTO_PENDIENTE = "pendiente";
+
+/**
+ * Formatea el costo de una llamada en USD. A diferencia de `formatCurrency`
+ * (que devuelve "—" para cualquier valor ausente), aquí el caso `null`/`NaN`
+ * devuelve un placeholder explícito ("pendiente") porque es un estado temporal
+ * conocido: Twilio tarda en reportar el precio.
+ */
+export function formatCosto(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return COSTO_PENDIENTE;
+  return currencyFmt.format(value);
+}
+
 export function formatNumber(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "—";
   return numberFmt.format(value);

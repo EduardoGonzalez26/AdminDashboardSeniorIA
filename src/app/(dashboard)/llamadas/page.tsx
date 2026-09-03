@@ -24,7 +24,8 @@ import {
   labelOf,
   toneOf,
 } from "@/components/shared/labels";
-import { formatCurrency, formatDateTime, formatDuration } from "@/components/shared/format";
+import { formatDateTime, formatDuration } from "@/components/shared/format";
+import { CostoValue } from "@/components/shared/costo-value";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -156,8 +157,8 @@ export default async function LlamadasPage({
                     <TableCell className="align-top text-right tabular-nums">
                       {formatDuration(l.duracion)}
                     </TableCell>
-                    <TableCell className="align-top text-right tabular-nums">
-                      {formatCurrency(l.costo)}
+                    <TableCell className="align-top text-right">
+                      <CostoValue value={l.costo} />
                     </TableCell>
                     <TableCell className="align-top">
                       <Link

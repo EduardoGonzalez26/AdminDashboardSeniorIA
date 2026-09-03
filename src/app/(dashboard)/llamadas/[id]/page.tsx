@@ -15,10 +15,10 @@ import {
   toneOf,
 } from "@/components/shared/labels";
 import {
-  formatCurrency,
   formatDateTime,
   formatDuration,
 } from "@/components/shared/format";
+import { CostoValue } from "@/components/shared/costo-value";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { TranscriptMensaje } from "@/types/contracts";
@@ -149,7 +149,10 @@ export default async function LlamadaDetallePage({
             <InfoRow label="De (from)" value={llamada.from_number} />
             <InfoRow label="A (to)" value={llamada.to_number} />
             <InfoRow label="Duración" value={formatDuration(llamada.duracion)} />
-            <InfoRow label="Costo" value={formatCurrency(llamada.costo)} />
+            <InfoRow
+              label="Costo"
+              value={<CostoValue value={llamada.costo} />}
+            />
             <InfoRow label="Twilio Call SID" value={llamada.twilio_call_sid} />
             <InfoRow
               label="Conversation ID (ElevenLabs)"

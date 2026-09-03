@@ -4,6 +4,7 @@ import * as React from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { SidebarContent } from "@/components/layout/sidebar-content";
 import { Header } from "@/components/layout/header";
+import { RouteProgress } from "@/components/layout/route-progress";
 import type { AdminInfo } from "@/types/contracts";
 
 export function AppShell({
@@ -17,6 +18,9 @@ export function AppShell({
 
   return (
     <div className="min-h-screen">
+      {/* Barra de progreso en cambios de ruta (decorativa) */}
+      <RouteProgress />
+
       {/* Sidebar de escritorio (fija) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r bg-background lg:block">
         <SidebarContent admin={admin} />
