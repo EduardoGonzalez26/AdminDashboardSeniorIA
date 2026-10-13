@@ -238,8 +238,21 @@ export interface LlamadaRow {
 export interface AuditoriaRow {
   id: string;
   admin_id: string;
-  accion: "crear" | "editar" | "desactivar" | "resolver" | "eliminar";
-  entidad: "usuario" | "cuidador" | "feedback" | "alerta" | "contratante";
+  accion:
+    | "crear"
+    | "editar"
+    | "desactivar"
+    | "resolver"
+    | "eliminar"
+    | "exportar"; // 'exportar' habilitado por 0010 (CHECK de `accion`)
+  entidad:
+    | "usuario"
+    | "cuidador"
+    | "feedback"
+    | "alerta"
+    | "contratante"
+    | "admin" // habilitado por 0007
+    | "reporte"; // habilitado por 0010
   entidad_id: string | null;
   antes: Record<string, unknown> | null;
   despues: Record<string, unknown> | null;
@@ -616,4 +629,94 @@ export interface CreateAdminInput {
 export interface LogoutInput {
   /** "local" cierra esta sesión; "global" revoca todos los refresh tokens. */
   scope?: "local" | "global";
+}
+
+/* ------------------------------------------------------------------ */
+/* Módulo 13 — Reportes                                                */
+/* ------------------------------------------------------------------ */
+
+export type PeriodoReporte = "dia" | "semana" | "mes" | "personalizado";
+export type FormatoReporte = "csv" | "pdf";
+
+export interface GetReporteInput {
+  periodo: PeriodoReporte;
+  /** Solo para periodo=personalizado: fechas de calendario MX YYYY-MM-DD. */
+  desde?: string;
+  hasta?: string;
+}
+
+export interface ReporteRango {
+  periodo: PeriodoReporte;
+  /** Etiqueta legible en español: "Hoy · 13 oct 2026" | "Últimos 7 días · 7–13 oct 2026" | "Personalizado · 1 sep – 13 oct 2026" */
+  etiqueta: string;
+  /** YYYY-MM-DD del calendario America/Mexico_City (inclusivo cada uno). */
+  desde: string;
+  hasta: string;
+  /** Instante ISO inclusivo de inicio. */
+  desdeIso: string;
+  /** Instante ISO EXCLUSIVO de fin (rango semiabierto [desdeIso, hastaIso)). */
+  hastaIso: string;
+  /** ISO de generación y email del admin que lo solicitó. */
+  generadoEn: string;
+  generadoPor: string;
+}
+
+export interface ReporteKpis {
+  llamadas: {
+    total: number;
+    completadas: number;
+    fallidas: number;
+    entrantes: number;
+    salientes: number;
+    duracionPromedioSeg: number | null;
+    minutosTotales: number;
+    costoTotal: number;
+  };
+  mensajes: { total: number; entrantes: number; salientes: number };
+  usuarios: { nuevosEnPeriodo: number; totalActivos: number };
+  alertas: { nuevasEnPeriodo: number; abiertasAlCorte: number };
+  feedback: {
+    total: number;
+    resueltas: number;
+    porTipo: {
+      queja: number;
+      sugerencia: number;
+      elogio: number;
+      fallo_tecnico: number;
+    };
+  };
+  creditos: {
+    consumidosEnPeriodo: number | null;
+    usadosAlCorte: number | null;
+    total: number | null;
+  };
+}
+
+export interface ReporteDiaDetalle {
+  fecha: string; // YYYY-MM-DD MX
+  etiqueta: string; // "13 oct"
+  llamadas: number;
+  minutos: number;
+  costo: number;
+  mensajes: number;
+  alertas: number;
+}
+
+export interface ReporteLlamadaItem {
+  fecha: string; // ISO fecha_inicio
+  usuario: string | null; // nombre resuelto (join)
+  numero: string | null; // from_number si entrante, to_number si saliente
+  direccion: LlamadaRow["direccion"];
+  tipo: LlamadaRow["tipo_llamada"];
+  estado: LlamadaRow["estado"];
+  duracionSeg: number | null;
+  costo: number | null;
+}
+
+export interface ReporteData {
+  rango: ReporteRango;
+  kpis: ReporteKpis;
+  porDia: ReporteDiaDetalle[];
+  llamadas: ReporteLlamadaItem[]; // tope 5000, orden fecha_inicio DESC
+  detalleTruncado: boolean;
 }

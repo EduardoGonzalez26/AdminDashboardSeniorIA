@@ -222,3 +222,52 @@ export const verifyMfaEnrollmentSchema = z
 export const unEnrollMfaSchema = z
   .object({ factorId: z.string().min(1) })
   .strict();
+
+/* ---------------------------- Reportes -------------------------------- */
+
+/** Fecha de calendario `YYYY-MM-DD` (la validez real la verifica rango.ts). */
+export const ymdSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (formato YYYY-MM-DD)");
+
+const reporteBase = {
+  periodo: z
+    .enum(["dia", "semana", "mes", "personalizado"], {
+      errorMap: () => ({
+        message: "Periodo inválido (dia, semana, mes o personalizado)",
+      }),
+    })
+    .default("dia"),
+  desde: ymdSchema.optional(),
+  hasta: ymdSchema.optional(),
+};
+
+/**
+ * El periodo `personalizado` exige ambas fechas. El resto de reglas (fecha real
+ * de calendario, orden y tope de 366 días) se validan en
+ * `src/lib/reportes/rango.ts` con `ValidationError` en español.
+ */
+const personalizadoCompleto = (v: {
+  periodo: "dia" | "semana" | "mes" | "personalizado";
+  desde?: string;
+  hasta?: string;
+}) => v.periodo !== "personalizado" || (v.desde != null && v.hasta != null);
+
+export const getReporteSchema = z
+  .object(reporteBase)
+  .strict()
+  .refine(personalizadoCompleto, {
+    message: "Para el periodo 'personalizado' se requieren 'desde' y 'hasta'",
+  });
+
+export const reporteExportQuerySchema = z
+  .object({
+    ...reporteBase,
+    formato: z.enum(["csv", "pdf"], {
+      errorMap: () => ({ message: "Formato inválido (se espera csv o pdf)" }),
+    }),
+  })
+  .strict()
+  .refine(personalizadoCompleto, {
+    message: "Para el periodo 'personalizado' se requieren 'desde' y 'hasta'",
+  });

@@ -2,6 +2,7 @@ import {
   BellRing,
   Briefcase,
   Coins,
+  FileBarChart,
   HeartHandshake,
   History,
   LayoutDashboard,
@@ -22,6 +23,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/resumen", label: "Resumen", icon: LayoutDashboard },
+  { href: "/reportes", label: "Reportes", icon: FileBarChart },
   { href: "/usuarios", label: "Usuarios", icon: Users },
   { href: "/llamadas", label: "Llamadas", icon: PhoneCall },
   { href: "/mensajes", label: "Mensajes", icon: MessageSquare },

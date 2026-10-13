@@ -27,6 +27,7 @@ Las migraciones son numeradas y deben aplicarse **en orden**:
 | `0007_auditoria_entidad_admin.sql` | Amplía el `CHECK` de `entidad` de `auditoria_admin` con `'admin'` | `0002_auditoria_admin.sql` |
 | `0008_column_encryption.sql` | Cifrado TCE (pgsodium + Vault) de columnas sensibles | `pgsodium`/`vault` (Supabase) |
 | `0009_whatsapp_mensajes.sql` | Crea `public.whatsapp_mensajes` + índices + RLS + purga 180d | `public.usuarios` (existente), rol `admin` (0005), `pg_cron` (0004) |
+| `0010_reportes_auditoria_e_indice_llamadas.sql` | Amplía los `CHECK` de `accion` (`'exportar'`) y `entidad` (`'reporte'`) de `auditoria_admin` + índice `llamadas (fecha_inicio DESC)` | `0001_llamadas.sql`, `0002_auditoria_admin.sql`, `0007_auditoria_entidad_admin.sql` |
 
 ## 2. Cómo aplicar
 
@@ -42,7 +43,7 @@ supabase db push --db-url "$DATABASE_URL"
 ### Opción B — SQL Editor de Supabase
 
 1. Abrir **Dashboard → SQL Editor**.
-2. Ejecutar cada archivo en orden (0001 → 0009), o pegarlos en una sola sesión
+2. Ejecutar cada archivo en orden (0001 → 0010), o pegarlos en una sola sesión
    respetando el orden.
 3. Para `0004` puede ser necesario que la extensión `pg_cron` esté habilitada
    (ver §5).
@@ -84,6 +85,13 @@ secundarios.
   Incluye 4 índices (por `usuario_id`, `fecha_envio DESC`, `created_at DESC` y
   compuesto `usuario_id + fecha_envio DESC`), RLS de solo lectura al rol `admin`
   y purga `pg_cron` con retención de 180 días (LFPDPPP).
+- **0010 — reportes (auditoría + índice)**: amplía los `CHECK` de `accion`
+  (agrega `'exportar'`) y `entidad` (agrega `'reporte'`) de `auditoria_admin`
+  para el módulo "Reportes", con la misma técnica idempotente por catálogo de
+  `0007` (drop del CHECK por columna + `ADD CONSTRAINT` con nombre explícito).
+  Además crea `llamadas_fecha_inicio_idx (fecha_inicio DESC)` para las consultas
+  por rango de fecha (recomendado desde `0001`). No modifica RLS (el insert de
+  auditoría lo hace `service_role`).
 
 ---
 
@@ -261,9 +269,12 @@ LEFT JOIN public.usuarios u
    como `CHECK` (mismo estilo que `DB.md`) para integridad (`direccion`,
    `tipo_llamada`, `estado`, `accion`, `entidad`). Los `CHECK` permiten `NULL`
    (solo los campos `NOT NULL` del plan lo prohíben).
-2. **`llamadas` sin índices extra**: se respeta la definición del plan (solo el
-   `UNIQUE` de `twilio_call_sid`). Se recomiendan índices adicionales (funcional
-   E.164, `fecha_inicio DESC`, `usuario_id`) tras perfilar el módulo "Llamadas".
+2. **`llamadas` sin índices extra en 0001**: se respeta la definición del plan
+   (solo el `UNIQUE` de `twilio_call_sid`). Se recomiendan índices adicionales
+   (funcional E.164, `fecha_inicio DESC`, `usuario_id`) tras perfilar el módulo
+   "Llamadas". El de `fecha_inicio DESC` se creó en `0010` para el módulo
+   "Reportes"; los funcionales E.164 y `usuario_id` siguen pendientes de
+   perfilar.
 3. **`auditoria_admin` con SELECT para admin**: el plan la lista solo como
    "escritura", pero el módulo "Auditoría" necesita leerla; se otorga `FOR ALL`.
 4. **`historia_vida` excluida de RLS**: no está en la lista de lectura del plan.

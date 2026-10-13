@@ -297,17 +297,18 @@ export const CRITICIDAD_TONE: Record<
 /* ------------------------------ Auditoría ---------------------------- */
 
 export const AUDITORIA_ACCION_LABEL: LabelMap<
-  "crear" | "editar" | "desactivar" | "resolver" | "eliminar"
+  "crear" | "editar" | "desactivar" | "resolver" | "eliminar" | "exportar"
 > = {
   crear: "Crear",
   editar: "Editar",
   desactivar: "Desactivar",
   resolver: "Resolver",
   eliminar: "Eliminar",
+  exportar: "Exportar",
 };
 
 export const AUDITORIA_ACCION_TONE: Record<
-  "crear" | "editar" | "desactivar" | "resolver" | "eliminar",
+  "crear" | "editar" | "desactivar" | "resolver" | "eliminar" | "exportar",
   Tone
 > = {
   crear: "success",
@@ -315,16 +316,25 @@ export const AUDITORIA_ACCION_TONE: Record<
   desactivar: "warning",
   resolver: "violet",
   eliminar: "destructive",
+  exportar: "info",
 };
 
 export const AUDITORIA_ENTIDAD_LABEL: LabelMap<
-  "usuario" | "cuidador" | "feedback" | "alerta" | "contratante"
+  | "usuario"
+  | "cuidador"
+  | "feedback"
+  | "alerta"
+  | "contratante"
+  | "admin"
+  | "reporte"
 > = {
   usuario: "Usuario",
   cuidador: "Cuidador",
   feedback: "Feedback",
   alerta: "Alerta",
   contratante: "Contratante",
+  admin: "Admin",
+  reporte: "Reporte",
 };
 
 /* ------------------------------ Utilidades --------------------------- */
