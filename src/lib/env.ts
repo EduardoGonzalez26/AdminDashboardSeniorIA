@@ -21,6 +21,17 @@ const serverEnvSchema = z.object({
   TWILIO_PHONE_NUMBER: z.string().optional(),
   ELEVENLABS_API_KEY: z.string().min(1).optional(),
   ELEVENLABS_AGENT_ID: z.string().optional(),
+  // Opcional: pepper del HMAC de `public.telefonos_suprimidos` (migración 0011).
+  // - Sin él, el borrado definitivo falla cerrado y el worker desactiva la
+  //   supresión por hash, pero el resto del entorno sigue siendo válido.
+  // - Una cadena demasiado corta se normaliza a `undefined` (`.catch`) para no
+  //   tumbar `getServerEnv()` en web ni en el worker; `hashTelefonoE164` lanza
+  //   un error claro cuando se intenta usar.
+  ANONYMIZATION_PEPPER: z
+    .string()
+    .min(32, "ANONYMIZATION_PEPPER debe tener al menos 32 caracteres")
+    .optional()
+    .catch(undefined),
   WORKER_SYNC_INTERVAL_MS: z.coerce.number().positive().default(300_000),
   WORKER_LOGS_PURGE_ENABLED: z
     .enum(["true", "false"])

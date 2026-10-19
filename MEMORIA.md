@@ -20,13 +20,21 @@ llamadas, mensajes, logs, errores y quejas. **Alcance**: lectura completa + acci
 de administración (resolver, editar, gestionar). Es una capa de monitoreo y gestión
 encima de Supabase, Twilio y ElevenLabs; **no** reemplaza al backend de voz.
 
-> **Estado**: TODAS las fases del proyecto están **completadas y verificadas**
+> **Estado**: las fases base del proyecto siguen **completadas y verificadas**
 > (BD, backend, frontend y SecDevOps). Build integrado de Next.js **verde**
 > (`tsc --noEmit` sin errores, `next build` OK, 17 páginas de ruta). El **worker
 > de sync está verificado funcional** (llamadas con costo + `whatsapp_mensajes`,
-> sync ~3s, 0 duplicados, `logs` poblado). El código está **listo pero NO
-> commiteado**: todo el contenido es untracked salvo `.gitignore` (modificado);
-> pendiente decisión de commit del orquestador.
+> sync ~3s, 0 duplicados, `logs` poblado).
+>
+> **Feature 0011 — borrado definitivo de usuarios (`public.usuarios`)**: está
+> **implementada en código y documentación**, pero **NO habilitada en
+> producción**. Falta aplicar `0011` en Supabase real, configurar
+> `ANONYMIZATION_PEPPER` en `web`+`worker`, verificar grants/owner/`BYPASSRLS`/
+> triggers y completar las pruebas de staging. No confundir con
+> `desactivarUsuario` (baja lógica reversible). Ver §3 (ADR-027), §5 y §7.
+> El trabajo de esta feature está **sin commit** (archivos modificados + nuevos);
+> el resto del repo ya tiene commits de fases previas. Pendiente revisión/commit
+> del orquestador.
 
 ---
 
@@ -100,6 +108,31 @@ feedback, logs, etc.
 | ADR-024 | **Bug crítico de paginación Twilio: parámetros camelCase** ✅ CORREGIDO | En `src/lib/twilio.ts` se pasaban params PascalCase (`PageSize`, `StartTime>`, `PageToken`) que el SDK Twilio **ignora** (espera camelCase: `pageSize`, `startTimeAfter`, `pageToken`). Causaba loop infinito en `syncWhatsAppMessages` y cuelgue en `syncLlamadas` ("worker mudo", `logs` vacío). Corregido con paginación nativa `page.nextPage()` + camelCase + `withNetworkTimeout` (20–30s). Verificado: sync ~3s, 0 duplicados, `logs` poblado. |
 | ADR-025 | **Clave service_role formato nuevo `sb_secret_...`** ✅ VÁLIDA | El `.env` usa la service_role en formato nuevo (`sb_secret_...`), válido en Supabase (formato actual de claves JWT service role). URL `https://itgsvcifzkhxsnkhqkww.supabase.co`. Supabase y Twilio responden correctamente; no requiere el prefijo legacy `eyJ...`. |
 | ADR-026 | **Bug `hoyIso` en `resumen.ts`** ✅ CORREGIDO | `isoDaysAgo(0)` devolvía "ahora" en vez de "inicio de hoy", dejando `llamadas.hoy`, `usuarios.nuevosHoy` y `gasto.hoy` en 0. Corregido con helper `startOfTodayMexicoIso()` (medianoche `America/Mexico_City`, UTC-6 fijo, sin DST). Ver ADR-018 (resto de ventanas siguen UTC). |
+| ADR-027 | **Borrado definitivo de usuarios: hard delete, supresión por hash y auditoría redactada** 🟡 IMPLEMENTADA, PENDIENTE DE STAGING/PRODUCCIÓN | RPC transaccional única (7 parámetros) que borra perfil/salud/conversación, anonimiza llamadas/WhatsApp, registra supresión HMAC-SHA256 y redacta la auditoría; worker con keyset y scope temporal; `ANONYMIZATION_PEPPER` compartido web/worker. Alternativas descartadas: `ON DELETE CASCADE` global, solo baja lógica, snapshots con PII y supresión con teléfono en claro. Quedan residuos C1-R1–C1-R9 y C2-R1–C2-R4. Ver detalle abajo. |
+
+### ADR-027 — Borrado definitivo de usuarios: hard delete, supresión por hash y auditoría redactada
+
+- **Decisión**: un único punto de borrado, la RPC
+  `public.eliminar_usuario_definitivo(...)` (7 parámetros, `SECURITY DEFINER`,
+  owner `postgres`, `EXECUTE` solo `service_role`), ejecuta en **una
+  transacción** el hard delete de perfil/salud/conversación, la anonimización
+  de `llamadas`/`whatsapp_mensajes`, la supresión del teléfono por
+  HMAC-SHA256 en `telefonos_suprimidos` y la auditoría atómica sin PII. El
+  worker aplica la supresión con paginación keyset y scope temporal
+  (`timestamp < eliminado_at`); `ANONYMIZATION_PEPPER` debe ser el mismo en
+  `web` y `worker`. Nada de esto toca `auth.users` ni `contratantes`.
+- **Alternativas descartadas**: `ON DELETE CASCADE` global (borra en cadena sin
+  política explícita y puede arrastrar datos de otros titulares); borrado solo
+  lógico (no cumple la cancelación); retener snapshots de auditoría con PII; y
+  supresión por teléfono en claro (enumerable y con más riesgo para el titular).
+- **Consecuencias/riesgos**: C1 y C2 quedan **cerrados con residuos**
+  (C1-R1–C1-R9 y C2-R1–C2-R4): ventana del mapa de supresión, fail-open del
+  worker/BYPASSRLS, pepper distinto/rotado/comprometido, registros posteriores,
+  teléfono no normalizable, sobre-anonimización, copias externas/backups,
+  upserts fallidos/retención, reintentos `40001`/`40P01`, snapshots históricos y
+  `motivo` libre. Tampoco cubre `auth.users`, `contratantes`, caches,
+  exportaciones ni copias de terceros; no hay AAL2/reauth ni rol `dev` separado.
+  Detalle y aceptación requerida en `SECURITY.md` §5.1.
 
 ---
 
@@ -119,12 +152,14 @@ feedback, logs, etc.
 | BD — persistencia WhatsApp (0009) | ✅ Completado | `bd` | `whatsapp_mensajes` creado (`sid` UNIQUE, `direccion` `entrante`/`saliente`, RLS `admin`, índices, purga 180 días vía `pg_cron`). Ver ADR-014. |
 | Backend — sync WhatsApp + `getHiloWhatsApp` local | ✅ Completado | `backend` | `syncWhatsAppMessages` persiste (upsert por `sid`) y `getHiloWhatsApp` sirve desde BD. Verificado con sync funcional. |
 | Worker de sync (llamadas + WhatsApp) | ✅ Funcional (verificado) | `backend` | Paginación nativa Twilio (camelCase) + `withNetworkTimeout`; sync ~3s, 0 duplicados, `logs` poblado. Ver ADR-024. |
+| Feature 0011 — borrado definitivo de usuarios | 🟡 Implementado; **pendiente staging/producción** | `bd`/`backend`/`frontend` | Migración `0011`, RPC de 7 parámetros, supresión por hash, worker keyset/scope temporal, acciones `getUsuarioEliminarImpacto`/`eliminarUsuario` y diálogo de doble confirmación. Falta aplicar en Supabase real, pepper web/worker, verificación de grants/owner/`BYPASSRLS`/triggers y pruebas. Ver ADR-027. |
 | SecDevOps — dominio Railway | 🟡 Parcial | `secdevops` | `next.config.mjs` listo (HSTS sin `preload`/`includeSubDomains`; TODO en `allowedOrigins` para el dominio público de Railway). Falta setear el dominio real + cookies host-only. Ver ADR-023. |
 | Admins nominados (alta) | ⏳ Pendiente | `secdevops`/orquestador | Bootstrap 1º admin + alta de 4 (1 admin + 3 devs) vía `createAdmin`; emails pendientes. |
 
-> **⚠️ Estado del repo**: todo el trabajo está **untracked** (solo `.gitignore`
-> modificado); no hay commit del trabajo de las fases. Pendiente decisión de
-> **commit/push del orquestador** (`master`).
+> **⚠️ Estado del repo**: el trabajo de la **feature 0011** está **sin commit**
+> (archivos modificados + nuevos: migración, `anonymization.ts`, diálogo, acciones,
+> worker, contratos y documentación). El resto del repo ya tiene commits de fases
+> previas. Pendiente revisión y **commit/push del orquestador** (`master`).
 
 ### Orden de delegación
 `master` (orquestador) → `bd` → `backend` → `frontend` → `secdevops`, con `memoria`
@@ -167,7 +202,8 @@ real está en cada acción vía `requireAdmin()`.
 | | `logout` / `getCurrentAdminAction` | `LogoutInput?` → `null`; `()` → `AdminInfo \| null` |
 | 2 Resumen | `getResumen` | `()` → `ActionResult<ResumenKpi>` |
 | 3 Usuarios | `listUsuarios` / `getUsuario` | `ListUsuariosInput` → `Paginated<UsuarioRow>`; `{ id }` → `UsuarioDetalle` |
-| | `updateUsuario` / `desactivarUsuario` | `UpdateUsuarioInput` → `UsuarioRow`; `DesactivarUsuarioInput` → `{ id, activo }` |
+| | `updateUsuario` / `desactivarUsuario` | `UpdateUsuarioInput` → `UsuarioRow`; `DesactivarUsuarioInput` → `{ id, activo }` (baja lógica reversible) |
+| | `getUsuarioEliminarImpacto` / `eliminarUsuario` | `{ id }` → `UsuarioEliminarImpacto` (solo lectura, estimación); `EliminarUsuarioInput` → `EliminarUsuarioResultado` (borrado definitivo 0011, RPC transaccional) |
 | 4 Llamadas | `listLlamadas` / `getLlamada` / `getTranscript` | `ListLlamadasInput` → `Paginated<LlamadaListItem>`; `{ id }` → `LlamadaRow`; `{ conversationId }` → `Transcript` |
 | 5 WhatsApp | `getHiloWhatsApp` | `GetHiloWhatsAppInput` → `WhatsAppHilo` (sirve desde BD local `whatsapp_mensajes`, ADR-014/0009) |
 | 6 Feedback | `listFeedback` / `resolverFeedback` | `ListFeedbackInput` → `Paginated<FeedbackListItem>`; `ResolverFeedbackInput` → `FeedbackRow` |
@@ -184,18 +220,23 @@ real está en cada acción vía `requireAdmin()`.
 **Capa server-side (`src/lib/`)**: `env` (zod perezoso), `errors` (`AppError` + subclases
 por `ErrorCode`), `result` (`safeAction`), `supabase/service` (service role) y
 `supabase/auth` (`requireAdmin`, `createSessionClient`, `toAdminInfo`), `audit`
-(`registrarAuditoria`, `getClientIp`), `guard` (anti-IDOR: `requireRow` / `requireUsuario`
-/ `requireContratante` / `assertNotResolved`), `validation` (zod schemas), `phone`
-(E.164 espejo JS), `pagination`, `twilio` (backoff ante 429), `elevenlabs`,
-`join` (`resolverUsuarios`, `conUsuarioResuelto`), `rate-limit` (login/MFA + lockout).
+(`registrarAuditoria`, `getClientIp` con `isIP`), `guard` (anti-IDOR: `requireRow` /
+`requireUsuario` / `requireContratante` / `assertNotResolved`), `validation` (zod
+schemas, incluido `eliminarUsuarioSchema`), `phone` (E.164 espejo JS), `pagination`,
+`twilio` (backoff ante 429), `elevenlabs`, `join` (`resolverUsuarios`,
+`conUsuarioResuelto`), `rate-limit` (login/MFA + lockout) y `anonymization`
+(`hashTelefonoE164`, `maskTelefono`, `isAnonymizationConfigured`; solo servidor/worker).
 
 **Worker (`src/worker/`)**: `index.ts` (entrada Railway `npm run worker`, `setInterval`
 configurable por `WORKER_SYNC_INTERVAL_MS`, primera corrida inmediata) + `sync.ts`
 (`syncLlamadas` upsert idempotente por `twilio_call_sid` con cursor `StartTime >` y
 solape 5 min + backfill inicial 24h; `syncWhatsAppMessages` persiste en `whatsapp_mensajes`
 (upsert por `sid`, ligado E.164); `syncCreditos` muestrea ElevenLabs solo si cambió;
-`purgeLogsFallback` opcional). Paginación nativa Twilio (`nextPage()`) + `withNetworkTimeout`
-(`src/lib/withTimeout.ts`) para no colgarse. Ver ADR-014/015/024.
+`purgeLogsFallback` opcional). **Supresión C1 (0011)**: carga
+`telefonos_suprimidos` con keyset (sin offset) y anonimiza los registros anteriores a
+`eliminado_at`; si falta tabla/pepper degrada con warning (fail-open controlado) y
+enmascara teléfonos en logs. Paginación nativa Twilio (`nextPage()`) +
+`withNetworkTimeout` (`src/lib/withTimeout.ts`) para no colgarse. Ver ADR-014/015/024/027.
 
 ### Contratos añadidos en el follow-up de backend
 
@@ -274,6 +315,113 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
 - RLS: solo lectura al rol `admin` (patrón 0005); escribe el worker vía `service_role`.
 - **Retención 180 días** (LFPDPPP): purga vía `pg_cron` (`purga-whatsapp-mensajes`, cada hora).
 
+### Borrado definitivo de usuarios (0011) — implementación
+
+> **Estado**: implementado en código y documentación; **no habilitado en
+> producción**. Falta aplicar `0011` en Supabase real, configurar
+> `ANONYMIZATION_PEPPER` en web+worker, verificar grants/owner/`BYPASSRLS`/
+> triggers y completar staging. Política y riesgos: `SECURITY.md` §5.1; detalle
+> SQL y verificación: `supabase/README.md` §10.
+
+**Alcance y autorización**
+
+- Borra el registro de `public.usuarios` (adulto mayor): perfil, salud y
+  conversación. **No** toca `auth.users` (admins) ni `public.contratantes`.
+- Es distinto de `desactivarUsuario`: la baja lógica (`activo=false`) es
+  **reversible** y conserva perfil, memoria, historial y vínculos; el borrado
+  definitivo es **irreversible desde el dashboard**.
+- `getUsuarioEliminarImpacto` y `eliminarUsuario` llaman a `requireAdmin()`
+  antes de tocar datos. Admin y devs comparten `app_metadata.role='admin'`;
+  **no se introdujo un rol `dev` nuevo**. La UI es solo UX: no hay ruta API
+  nueva ni cliente Supabase en el navegador. Sin AAL2/reauth MFA ni aprobación
+  de dos personas.
+
+**Migración `0011_eliminar_usuario_definitivo.sql`**
+
+- RPC
+  `public.eliminar_usuario_definitivo(p_usuario_id, p_admin_id, p_motivo,
+  p_confirmacion, p_telefono_hash, p_telefono_esperado, p_ip)` (7 parámetros),
+  `SECURITY DEFINER`, `search_path=''`, owner `postgres` y `EXECUTE` solo para
+  `service_role`. `DROP FUNCTION` de la firma antigua de 5
+  `(uuid,uuid,text,text,inet)` para que no quede una vía sin supresión. Si el
+  teléfono normaliza y `p_telefono_hash` llega `NULL`, aborta con `22023`
+  **antes de cualquier escritura**; `p_telefono_esperado` debe coincidir con el
+  teléfono de la fila bloqueada.
+- `public.telefonos_suprimidos`: `telefono_hash` PK con CHECK de 64 hex,
+  `eliminado_at` y `created_at`; RLS **sin políticas**, `service_role` **solo
+  `SELECT`** (`INSERT/UPDATE/DELETE=false`) y owner esperado `postgres` (verificar
+  en Supabase). Sin FK a `usuarios`; la RPC escribe como owner vía
+  `SECURITY DEFINER`.
+- `anonimizado boolean NOT NULL DEFAULT false` en `llamadas` y (si existe)
+  `whatsapp_mensajes`; triggers `llamadas_anonimizar` y
+  `whatsapp_mensajes_anonimizar` (`BEFORE INSERT OR UPDATE`) anulan PII y hacen
+  irreversible la anonimización, incluso ante el upsert del worker.
+- Triggers de auditoría: `auditoria_admin_redactar_entidad_eliminada`
+  (`BEFORE INSERT OR UPDATE`, `SELECT ... FOR KEY SHARE`, excepción solo en
+  `INSERT` para la constancia del propio borrado) y
+  `cuidadores_redactar_auditoria`, `feedback_redactar_auditoria`,
+  `alertas_bienestar_redactar_auditoria` (`AFTER DELETE`).
+- Índice `llamadas_usuario_id_idx`. La RPC ejecuta todo en una transacción:
+  validaciones → `FOR UPDATE` del usuario → guarda/supresión → bloqueo y
+  conteo de hijos → borrado de hijos → anonimización → pasada final de
+  redacción → auditoría sin PII → `DELETE` del usuario como último paso.
+- Dependencias: `0001`, `0002`, `0005`, `0006` (obligatoria), `0007`, `0010`;
+  `0009` es condicional (si se aplica después, re-ejecutar `0011`). Owner
+  `postgres` en las **tres** funciones `SECURITY DEFINER`
+  (`eliminar_usuario_definitivo`, `redactar_auditoria_entidad_eliminada`,
+  `redactar_auditoria_hijo_eliminado`). Tras el DDL, recargar PostgREST
+  (`NOTIFY pgrst, 'reload schema'` o reinicio).
+
+**Backend**
+
+- `getUsuarioEliminarImpacto` (solo lectura, no audita): conteos estimados por
+  `usuario_id`; si faltan tablas opcionales (`historia_vida`,
+  `whatsapp_mensajes`) falla en vez de mostrar un 0 engañoso. La RPC cuenta
+  además filas no ligadas por teléfono, por lo que el total es una estimación.
+- `eliminarUsuario`: valida con zod, lee el teléfono, calcula el hash HMAC,
+  llama a la RPC y mapea errores `PGRST202`/`42P01`/`PGRST205` (migración o
+  PostgREST), `22023` (motivo/hash/guarda), `23503` (FK no contemplada o
+  concurrente), `P0002` (usuario inexistente/doble borrado) y `P0001`
+  (confirmación o teléfono cambiado). No duplica la auditoría: la escribe la
+  RPC.
+- `src/lib/anonymization.ts`: `hashTelefonoE164` (HMAC-SHA256 hex),
+  `maskTelefono` (`***1234`) e `isAnonymizationConfigured`; solo
+  servidor/worker.
+- `ANONYMIZATION_PEPPER` en `src/lib/env.ts` y `.env.example` (mínimo 32
+  caracteres; mismo valor web/worker). `getClientIp` valida con `isIP` de
+  `node:net`; `LlamadaRow` declara `anonimizado: boolean`.
+- Contratos/validación: `UsuarioEliminarImpacto`, `UsuarioEliminarConteos`,
+  `EliminarUsuarioInput`, `EliminarUsuarioResultado` y
+  `eliminarUsuarioSchema` (motivo 5–500; confirmación por nombre).
+
+**Worker (`src/worker/sync.ts`)**
+
+- Carga `telefonos_suprimidos` antes de procesar la corrida con paginación
+  **keyset** por `telefono_hash` (`ORDER BY`, `> último`, límite 1000, **sin
+  offset**), para que las altas concurrentes no desplacen páginas.
+- Antes de cada upsert calcula el HMAC de `from`/`to`; si el hash está
+  suprimido y el registro es **anterior** a `eliminado_at`, persiste
+  `anonimizado=true`, con la PII y `usuario_id` en `NULL`. Si el timestamp falta
+  o es inválido, anonimiza (fail-closed para PII); los registros posteriores o
+  iguales **no** se suprimen (el número puede reutilizarse).
+- En la rama normal **no envía** `anonimizado`, para no intentar
+  des-anonimizar una fila existente; el trigger de 0011 bloquea cualquier
+  repoblación de PII.
+- Fail-open controlado: si falta la tabla, el pepper o falla la lectura, emite
+  warning y sigue sincronizando con `suppressionEnabled=false`; los teléfonos
+  de los warnings se enmascaran (`***1234`).
+
+**Frontend**
+
+- `src/components/usuarios/eliminar-usuario-dialog.tsx`: carga el impacto al
+  abrir, muestra conteos de lo que se elimina vs. lo que se conserva
+  anonimizado, exige el **nombre exacto** y un **motivo obligatorio**
+  (5–500), usa copy condicional (teléfono válido para supresión, copias en
+  Twilio/ElevenLabs y respaldos) y bloquea el cierre mientras ejecuta.
+- `/usuarios/[id]` incluye la **Zona de peligro** que separa “Desactivar”
+  (reversible) de “Eliminar definitivamente” (irreversible). **No hay botón de
+  borrado en el listado** de usuarios.
+
 ---
 
 ## 6. Bloqueos y riesgos
@@ -311,6 +459,24 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
     legado) o no mexicanos quedan sin ligar a usuario y se loguea warning (llamadas/mensajes
     con `usuario_id NULL`, no aparecen en ningún hilo). Evaluar cobertura internacional.
     Ver ADR-007.
+
+### Feature 0011 — riesgos residuales (resumen)
+
+`SECURITY.md` §5.1 cierra C1 y C2 **con residuos**; el detalle y la aceptación
+requerida viven allí y no se duplican aquí. La feature **no debe habilitarse en
+producción** sin completar el checklist de §7.
+
+- **C1-R1–C1-R9**: ventana del mapa de supresión (incluida la paginación
+  keyset), fail-open del worker/`BYPASSRLS`, pepper distinto/rotado/comprometido,
+  registros posteriores al borrado, teléfono no normalizable, sobre-anonimización
+  por número compartido, copias en Twilio/ElevenLabs y backups, upserts
+  fallidos/cursor y retención sin purga definida.
+- **C2-R1–C2-R4**: reintentos `40001`/`40P01` (la Server Action **no** los
+  reintenta), snapshots históricos o no localizables, excepción por forma (no
+  por origen) y `motivo` de texto libre que podría contener PII.
+- **Fuera de alcance**: `auth.users`, `contratantes`, caches del backend de voz,
+  analítica, exportaciones ya descargadas, correos y copias de terceros. Sin
+  AAL2/reauth MFA ni separación admin/dev.
 
 ### Observaciones menores (frontend / backend follow-up)
 
@@ -359,7 +525,7 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
   pegar en Authentication → Hooks el SQL del README §4a
   (`public.custom_access_token_hook(event jsonb)`), y `GRANT EXECUTE` a `supabase_auth_admin`.
 - [x] **Extensión `pg_cron` habilitada**: Database → Extensions → `pg_cron` (o confirmar disponible).
-- [x] **Aplicar migraciones en orden** (0001–0009) vía Supabase CLI `db push` o SQL Editor (0009 = `whatsapp_mensajes`).
+- [x] **Aplicar migraciones en orden** (0001–0011) vía Supabase CLI `db push` o SQL Editor (0009 = `whatsapp_mensajes`; 0010 = reportes; 0011 = borrado definitivo, **después de 0010**).
 - [x] **Extensiones `pgsodium` + `vault` habilitadas** (para 0008): Database → Extensions.
 - [ ] **Verificar que el backend de voz no usa llaves `anon`/`authenticated`** contra las tablas con RLS antes de aplicar 0005 en prod.
 - [ ] **Migración 0008 con datos previos**: confirmar datos en claro en las columnas a cifrar
@@ -368,7 +534,8 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
       `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` (opcional), `TWILIO_ACCOUNT_SID`,
       `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `ELEVENLABS_API_KEY`,
       `ELEVENLABS_AGENT_ID`, `WORKER_SYNC_INTERVAL_MS`, `WORKER_LOGS_PURGE_ENABLED`,
-      `RATE_LIMIT_LOGIN_*`, `RATE_LIMIT_MFA_*`, y opcionales de cookie (`COOKIE_SECURE`;
+      `RATE_LIMIT_LOGIN_*`, `RATE_LIMIT_MFA_*`, `ANONYMIZATION_PEPPER` (0011; mínimo 32,
+      **mismo valor en web y worker**), y opcionales de cookie (`COOKIE_SECURE`;
       **sin** `COOKIE_DOMAIN`, cookies host-only en Railway). Ver `.env.example`.
 - [ ] **Railway — dos servicios** (`web` + `worker`): `web` = `npm run start` + healthcheck
       `/api/health`; `worker` = `npm run worker` sin puerto/healthcheck HTTP. Ver `railway.json`,
@@ -383,6 +550,48 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
       audit no-fail (ADR-022).
 - [ ] **Alta de admins nominados**: bootstrap del 1º admin y alta de los 4 (1 admin +
       3 devs) vía `createAdmin` (emails pendientes de recibir). Todos rol `admin`.
+
+### 0011 — borrado definitivo (pendientes de staging/producción)
+
+> Resumen operativo; el detalle SQL está en `supabase/README.md` §10.3 y la
+> política/riesgos en `SECURITY.md` §5.1. **No habilitar en producción** sin
+> completar estos puntos y la aceptación escrita de riesgos.
+
+- [ ] **Aplicar `0011` después de `0010`** (y de `0001`–`0009`). Si `0009` se
+      aplica después, re-ejecutar `0011`. Confirmar la precondición de `0006`,
+      el rol `postgres` y las FKs de las tablas hijas; recargar PostgREST
+      (`NOTIFY pgrst, 'reload schema'` o reinicio).
+- [ ] **`ANONYMIZATION_PEPPER`**: mínimo 32 caracteres, **mismo valor** en
+      `web` y `worker`; reiniciar ambos. **No rotar sin rehash** de
+      `telefonos_suprimidos`. Configurar alerta si el worker emite el warning
+      de supresión desactivada. Sin pepper válido, el borrado de un teléfono
+      normalizable falla cerrado y el worker no suprime.
+- [ ] **Verificar `telefonos_suprimidos`**: RLS activo, **0 políticas**,
+      `anon`/`authenticated`/`admin` sin privilegios, `service_role` **solo
+      `SELECT`** (`INSERT/UPDATE/DELETE=false`) y `BYPASSRLS`; owner
+      `postgres`.
+- [ ] **Verificar triggers, columnas y firma**: `anonimizado` en `llamadas` y
+      (si existe) `whatsapp_mensajes`; los triggers de anonimización y
+      redacción; **solo** la firma de 7 parámetros (ausente la de 5);
+      `EXECUTE` solo `service_role`; owner `postgres` en las **tres** funciones
+      `SECURITY DEFINER`.
+- [ ] **Staging con usuario sintético**: previsualización, confirmación
+      inválida, motivo inválido, usuario inexistente, doble borrado y
+      atomicidad; guarda de hash (`NULL`/formato inválido ⇒ `22023` sin
+      escrituras); supresión de un registro **anterior** al borrado y no
+      supresión de uno **posterior**; upsert que no repuebla PII; auditoría
+      antes/después y concurrencia con `FOR KEY SHARE`; documentar
+      `40001`/`40P01` como reintentables.
+- [ ] **Tablas opcionales**: confirmar `0009` (`whatsapp_mensajes`) y
+      `historia_vida`; si faltan, la previsualización falla y el borrado desde
+      la UI no está disponible.
+- [ ] **Logs del worker**: sin teléfonos completos (solo `***1234`), sin
+      warning repetido de supresión desactivada; revisar errores de
+      Supabase/Twilio y retención de Railway.
+- [ ] **Aprobación escrita de PO/legal**: riesgos residuales
+      C1-R1–C1-R9 y C2-R1–C2-R4, alcance (no cubre `auth.users`,
+      `contratantes` ni copias externas) y política de retención. Sin esta
+      aprobación, no habilitar en producción.
 
 ---
 
@@ -409,15 +618,23 @@ Historial local persistente de mensajes WhatsApp (decisión del PO, ADR-014). **
 4. **Números no mexicanos / `whatsapp:+521...` sin ligar** — el ligado por E.164 solo
    cubre mexicanos; se loguea warning y el registro queda con `usuario_id NULL`. Evaluar
    cobertura para números internacionales (ADR-007/ADR-015).
-5. **Commit del trabajo** — el repo sigue **untracked**; pendiente decisión de commit/push
-   del orquestador (heredado).
+5. **Commit de la feature 0011** — los archivos de la feature están **sin commit**
+   (modificados + nuevos); el resto del repo ya tiene commits de fases previas. Pendiente
+   revisión/commit/push del orquestador.
+6. **Feature 0011 — staging/producción** — aplicar `0011` después de `0010`, configurar
+   `ANONYMIZATION_PEPPER` (mismo valor web/worker), verificar grants/owner/`BYPASSRLS`/
+   triggers y ejecutar las pruebas sintéticas antes de habilitar. Ver §7.
+7. **Aprobación de riesgos residuales 0011** — PO/legal deben aceptar por escrito
+   C1-R1–C1-R9 y C2-R1–C2-R4 (copias externas/backups, fail-open, pepper, registros
+   posteriores, teléfono no normalizable, etc.). Ver `SECURITY.md` §5.1.
 
 ---
 
-*Última actualización: 2026-09-02 — ronda de depuración: worker de sync verificado
-funcional (paginación Twilio camelCase + `withNetworkTimeout`), bug `hoyIso` corregido,
-persistencia WhatsApp 0009 implementada de punta a punta, ligado `elevenlabs_conversation_id`
-implementado en webhook (backfill pendiente de ~10 existentes). Estado previo: TODAS las
-fases (BD 0001–0008, backend + follow-up, frontend + polish, SecDevOps) completadas; build
-Next.js **verde** (14.2.35, 17 páginas). El código sigue **NO commiteado** (untracked;
-pendiente decisión de commit del orquestador).*
+*Última actualización: 2026-10-19 — feature **0011 (borrado definitivo de usuarios)**
+documentada como **implementada en código y documentación, pendiente de staging/producción**:
+RPC de 7 parámetros, supresión por hash HMAC (`telefonos_suprimidos`), anonimización de
+llamadas/WhatsApp, auditoría redactada, worker con keyset/scope temporal y diálogo de doble
+confirmación. Falta aplicar `0011` en Supabase real, configurar `ANONYMIZATION_PEPPER` en
+web+worker, verificar grants/owner/`BYPASSRLS`/triggers y ejecutar las pruebas de staging;
+la feature **no está habilitada en producción**. Estado previo: fases base completadas y
+build Next.js **verde** (14.2.35, 17 páginas); el trabajo de 0011 está **sin commit**.*

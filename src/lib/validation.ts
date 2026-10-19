@@ -83,6 +83,26 @@ export const desactivarUsuarioSchema = z
   })
   .strict();
 
+/**
+ * Borrado definitivo: la confirmación es el nombre exacto del usuario y el
+ * motivo queda en auditoría. La RPC revalida ambos (autoridad final).
+ */
+export const eliminarUsuarioSchema = z
+  .object({
+    id: uuidSchema,
+    confirmacion: z
+      .string()
+      .trim()
+      .min(1, "La confirmación no puede estar vacía")
+      .max(160, "La confirmación es demasiado larga"),
+    motivo: z
+      .string()
+      .trim()
+      .min(5, "El motivo debe tener al menos 5 caracteres")
+      .max(500, "El motivo no puede exceder 500 caracteres"),
+  })
+  .strict();
+
 /* --------------------------- Feedback --------------------------------- */
 
 export const resolverFeedbackSchema = z

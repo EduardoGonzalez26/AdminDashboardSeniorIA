@@ -1,4 +1,5 @@
 import "server-only";
+import { isIP } from "node:net";
 import { headers } from "next/headers";
 import { getServiceClient } from "@/lib/supabase/service";
 import type { AuditoriaRow } from "@/types/contracts";
@@ -18,13 +19,16 @@ export interface RegistroAuditoriaInput {
   ip?: string | null;
 }
 
+/**
+ * Extrae la primera IP de `x-forwarded-for` (o `x-real-ip`) y la valida con
+ * `isIP` de `node:net`. Acepta solo IPv4/IPv6 reales; cualquier otro valor
+ * (hostnames, puertos, basura) se descarta como `null`.
+ */
 function parseIp(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const candidate = raw.split(",")[0]?.trim();
   if (!candidate) return null;
-  const v4 = /^\d{1,3}(\.\d{1,3}){3}$/;
-  const v6 = /^[0-9a-fA-F:]+$/;
-  return v4.test(candidate) || v6.test(candidate) ? candidate : null;
+  return isIP(candidate) !== 0 ? candidate : null;
 }
 
 /** IP del cliente, desde los headers de proxy (Railway/Vercel). */

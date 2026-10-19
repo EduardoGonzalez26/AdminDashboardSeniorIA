@@ -233,6 +233,8 @@ export interface LlamadaRow {
   fecha_inicio: string | null;
   fecha_fin: string | null;
   created_at: string;
+  /** true si 0011 anonimizó la fila (sin PII en from/to). */
+  anonimizado: boolean;
 }
 
 export interface AuditoriaRow {
@@ -402,6 +404,47 @@ export interface DesactivarUsuarioInput {
   id: string;
   /** Motivo de la desactivación (queda en auditoría, no en logs). */
   razon?: string;
+}
+
+/**
+ * Filas hijas afectadas por el borrado definitivo del usuario.
+ * La RPC las devuelve en snake_case; el contrato las expone en camelCase.
+ */
+export interface UsuarioEliminarConteos {
+  memoria: number;
+  recordatorios: number;
+  cuidadores: number;
+  bitacora: number;
+  alertas: number;
+  feedback: number;
+  historiaVida: number;
+  llamadas: number;
+  mensajesWhatsapp: number;
+}
+
+/** Previsualización (solo lectura) del impacto del borrado definitivo. */
+export interface UsuarioEliminarImpacto {
+  id: string;
+  nombre: string;
+  /** Teléfono del usuario (WhatsApp), tal cual vive en `usuarios`. */
+  telefonoWhatsapp: string;
+  activo: boolean;
+  conteos: UsuarioEliminarConteos;
+}
+
+/** Entrada del borrado definitivo de un registro de `public.usuarios`. */
+export interface EliminarUsuarioInput {
+  id: string;
+  /** Nombre exacto del usuario tecleado por el admin (lo valida la RPC). */
+  confirmacion: string;
+  /** Motivo del borrado (5–500 caracteres; queda en la auditoría de la RPC). */
+  motivo: string;
+}
+
+/** Resultado del borrado: id y conteos de lo eliminado/anonimizado. */
+export interface EliminarUsuarioResultado {
+  id: string;
+  conteos: UsuarioEliminarConteos;
 }
 
 /* ------------------------------------------------------------------ */
