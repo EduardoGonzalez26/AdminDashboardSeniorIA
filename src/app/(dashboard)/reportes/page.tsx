@@ -7,7 +7,6 @@ import {
   MessageSquare,
   PhoneCall,
   Users,
-  Wallet,
 } from "lucide-react";
 import { getReporte } from "@/actions/reportes";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,11 +14,9 @@ import { KpiCard } from "@/components/shared/kpi-card";
 import { ErrorState } from "@/components/shared/error-state";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { CostoValue } from "@/components/shared/costo-value";
 import { ReporteFiltros } from "@/components/reportes/reporte-filtros";
 import { ReporteDescargas } from "@/components/reportes/reporte-descargas";
 import {
-  formatCurrency,
   formatDateTime,
   formatDuration,
   formatDurationText,
@@ -138,7 +135,7 @@ function ReporteContenido({ data }: { data: ReporteData }) {
       </div>
 
       {/* KPIs del periodo */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
           label="Llamadas total"
           value={formatNumber(kpis.llamadas.total)}
@@ -146,12 +143,6 @@ function ReporteContenido({ data }: { data: ReporteData }) {
           hint={`${formatNumber(kpis.llamadas.completadas)} completadas · ${formatDurationText(
             kpis.llamadas.duracionPromedioSeg,
           )} prom.`}
-        />
-        <KpiCard
-          label="Costo USD"
-          value={formatCurrency(kpis.llamadas.costoTotal)}
-          icon={Wallet}
-          hint={`${formatNumber(kpis.llamadas.minutosTotales)} minutos totales`}
         />
         <KpiCard
           label="Mensajes WhatsApp"
@@ -208,7 +199,6 @@ function ReporteContenido({ data }: { data: ReporteData }) {
                     <TableHead>Fecha</TableHead>
                     <TableHead className="text-right">Llamadas</TableHead>
                     <TableHead className="text-right">Minutos</TableHead>
-                    <TableHead className="text-right">Costo USD</TableHead>
                     <TableHead className="text-right">Mensajes</TableHead>
                     <TableHead className="text-right">Alertas</TableHead>
                   </TableRow>
@@ -222,9 +212,6 @@ function ReporteContenido({ data }: { data: ReporteData }) {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatNumber(dia.minutos)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(dia.costo)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {formatNumber(dia.mensajes)}
@@ -327,7 +314,6 @@ function ReporteContenido({ data }: { data: ReporteData }) {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead className="text-right">Duración</TableHead>
-                  <TableHead className="text-right">Costo</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -373,9 +359,6 @@ function ReporteContenido({ data }: { data: ReporteData }) {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatDuration(llamada.duracionSeg)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <CostoValue value={llamada.costo} />
                     </TableCell>
                   </TableRow>
                 ))}

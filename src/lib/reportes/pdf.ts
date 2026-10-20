@@ -7,6 +7,7 @@
  *
  * Contenido (deliberadamente SIN el detalle de 5,000 llamadas: eso es para el
  * CSV):
+ *   - Logo corporativo (arriba a la derecha) en TODAS las páginas.
  *   - Título "Reporte Senior-IA" + etiqueta del periodo + metadatos.
  *   - Sección "Resumen general" (tabla de 2 columnas).
  *   - Sección "Detalle por día" (tabla multi-columna; máximo 366 filas).
@@ -19,10 +20,29 @@
  *     caracteres no representables en WinAnsi se sustituyen por "?" para que la
  *     generación nunca falle por datos de la BD.
  *
+ * Logo:
+ *   - Asset: `src/assets/logo.png` (relativo a la raíz del repo). El deploy de
+ *     producción corre `next start` desde la raíz (Railway), por lo que
+ *     `process.cwd()` resuelve la ruta del asset. Si el archivo no existe, está
+ *     corrupto o su formato no es incrustable (PNG/JPEG por magic bytes), el PDF
+ *     se genera SIN logo y solo se emite un `console.warn` (nunca se lanza).
+ *   - Se lee una vez por proceso (caché de módulo) y se incrusta una vez por
+ *     documento; luego se dibuja en cada página. La banda superior queda
+ *     reservada para que ningún contenido se solape con el logo.
+ *
  * Dependencias: `pdf-lib@^1.17.1`, `src/lib/reportes/csv.ts` (filas del
  * resumen) y `src/lib/reportes/rango.ts` (formateo MX determinista).
  */
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { readFile } from "fs/promises";
+import path from "path";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from "pdf-lib";
 import { filasResumen } from "@/lib/reportes/csv";
 import {
   etiquetaFechaLarga,
@@ -49,6 +69,30 @@ const TAM_SECCION = 13;
 const TAM_TABLA = 9.5;
 const ALTO_FILA = 16;
 const PADDING_CELDA = 6;
+
+/* --- Logo corporativo ------------------------------------------------------ */
+/** Ruta del asset relativa a la raíz del repo (`next start` corre ahí). */
+const LOGO_PARTES_RUTA = ["src", "assets", "logo.png"] as const;
+/** Límites de dibujo: el logo es muy horizontal (~2.4:1). */
+const LOGO_MAX_ANCHO = 140;
+const LOGO_MAX_ALTO = 42;
+/** Banda superior reservada: alto máximo del logo + separación con el contenido. */
+const BANDA_CABECERA = LOGO_MAX_ALTO + 8;
+
+const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const FIRMA_JPEG = Buffer.from([0xff, 0xd8, 0xff]);
+
+interface LogoCrudo {
+  bytes: Buffer;
+  formato: "png" | "jpeg";
+}
+
+/**
+ * Caché de módulo: evita releer el asset en cada exportación del proceso.
+ * Solo se cachean lecturas exitosas; un fallo se reintenta en la siguiente
+ * exportación (p. ej. si el asset se restaura tras un deploy incompleto).
+ */
+let logoCache: Promise<LogoCrudo | null> | null = null;
 
 interface ColumnaTabla {
   titulo: string;
@@ -101,9 +145,87 @@ function ajustarTexto(
   return recorte.length > 0 ? recorte + puntos : puntos;
 }
 
+/** Detecta PNG/JPEG por magic bytes (la extensión no es fuente de verdad). */
+function detectarFormatoImagen(bytes: Buffer): "png" | "jpeg" | null {
+  if (bytes.length >= FIRMA_PNG.length && bytes.subarray(0, FIRMA_PNG.length).equals(FIRMA_PNG)) {
+    return "png";
+  }
+  if (
+    bytes.length >= FIRMA_JPEG.length &&
+    bytes.subarray(0, FIRMA_JPEG.length).equals(FIRMA_JPEG)
+  ) {
+    return "jpeg";
+  }
+  return null;
+}
+
+/** Lee y valida el logo; cualquier fallo degrada a `null` (sin lanzar). */
+async function leerLogo(): Promise<LogoCrudo | null> {
+  const ruta = path.join(process.cwd(), ...LOGO_PARTES_RUTA);
+  try {
+    const bytes = await readFile(ruta);
+    const formato = detectarFormatoImagen(bytes);
+    if (!formato) {
+      console.warn(
+        `[reportes.pdf] logo sin formato incrustable (PNG/JPEG) en ${ruta}; el PDF se genera sin logo.`,
+      );
+      return null;
+    }
+    return { bytes, formato };
+  } catch (err) {
+    console.warn(
+      `[reportes.pdf] no se pudo leer el logo en ${ruta}; el PDF se genera sin logo.`,
+      err,
+    );
+    return null;
+  }
+}
+
+/** Devuelve el logo cacheado (lectura única por proceso; fallos no cacheados). */
+function cargarLogo(): Promise<LogoCrudo | null> {
+  if (!logoCache) {
+    logoCache = leerLogo().then((logo) => {
+      if (!logo) logoCache = null;
+      return logo;
+    });
+  }
+  return logoCache;
+}
+
+/** Incrusta el logo una sola vez por documento (o `null` si no es posible). */
+async function incrustarLogo(doc: PDFDocument): Promise<PDFImage | null> {
+  const logo = await cargarLogo();
+  if (!logo) return null;
+  try {
+    return logo.formato === "png"
+      ? await doc.embedPng(logo.bytes)
+      : await doc.embedJpg(logo.bytes);
+  } catch (err) {
+    console.warn(
+      "[reportes.pdf] el logo no se pudo incrustar (archivo corrupto?); el PDF se genera sin logo.",
+      err,
+    );
+    return null;
+  }
+}
+
+/** Dibuja el logo arriba a la derecha preservando proporción (sin solapes). */
+function dibujarLogo(pagina: PDFPage, logo: PDFImage): void {
+  const escala = Math.min(LOGO_MAX_ANCHO / logo.width, LOGO_MAX_ALTO / logo.height);
+  const ancho = logo.width * escala;
+  const alto = logo.height * escala;
+  pagina.drawImage(logo, {
+    x: A4_ANCHO - MARGEN - ancho,
+    y: A4_ALTO - MARGEN - alto,
+    width: ancho,
+    height: alto,
+  });
+}
+
 function nuevaPagina(estado: Estado): void {
   estado.page = estado.doc.addPage([A4_ANCHO, A4_ALTO]);
-  estado.y = A4_ALTO - MARGEN;
+  // Primera línea de contenido por debajo de la banda reservada del logo.
+  estado.y = A4_ALTO - MARGEN - BANDA_CABECERA;
 }
 
 function tituloSeccion(estado: Estado, texto: string): void {
@@ -200,6 +322,8 @@ export async function buildReportePdf(data: ReporteData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Una incrustación por documento; se dibuja después en cada página.
+  const logo = await incrustarLogo(doc);
 
   doc.setTitle("Reporte Senior-IA");
   doc.setSubject(data.rango.etiqueta);
@@ -211,7 +335,7 @@ export async function buildReportePdf(data: ReporteData): Promise<Uint8Array> {
     page: doc.addPage([A4_ANCHO, A4_ALTO]),
     font,
     fontBold,
-    y: A4_ALTO - MARGEN,
+    y: A4_ALTO - MARGEN - BANDA_CABECERA,
   };
 
   // --- Cabecera -------------------------------------------------------------
@@ -247,14 +371,6 @@ export async function buildReportePdf(data: ReporteData): Promise<Uint8Array> {
 
   // --- Resumen general (tabla de 2 columnas) --------------------------------
   tituloSeccion(estado, "Resumen general");
-  estado.page.drawText("Montos de costo en USD.", {
-    x: MARGEN,
-    y: estado.y,
-    size: 8.5,
-    font,
-    color: rgb(0.4, 0.4, 0.4),
-  });
-  estado.y -= 12;
 
   const columnasResumen: ColumnaTabla[] = [
     { titulo: "Métrica", ancho: 330.28, alineacion: "izquierda" },
@@ -269,12 +385,11 @@ export async function buildReportePdf(data: ReporteData): Promise<Uint8Array> {
   estado.y -= 10;
   tituloSeccion(estado, "Detalle por día");
   const columnasDias: ColumnaTabla[] = [
-    { titulo: "Fecha", ancho: 95, alineacion: "izquierda" },
-    { titulo: "Llamadas", ancho: 70, alineacion: "derecha" },
-    { titulo: "Minutos", ancho: 80, alineacion: "derecha" },
-    { titulo: "Costo USD", ancho: 90, alineacion: "derecha" },
-    { titulo: "Mensajes", ancho: 80, alineacion: "derecha" },
-    { titulo: "Alertas", ancho: 80.28, alineacion: "derecha" },
+    { titulo: "Fecha", ancho: 120, alineacion: "izquierda" },
+    { titulo: "Llamadas", ancho: 90, alineacion: "derecha" },
+    { titulo: "Minutos", ancho: 90, alineacion: "derecha" },
+    { titulo: "Mensajes", ancho: 95, alineacion: "derecha" },
+    { titulo: "Alertas", ancho: 100.28, alineacion: "derecha" },
   ];
   dibujarEncabezadoTabla(estado, columnasDias);
   for (const dia of data.porDia) {
@@ -282,17 +397,18 @@ export async function buildReportePdf(data: ReporteData): Promise<Uint8Array> {
       dia.fecha,
       String(dia.llamadas),
       String(dia.minutos),
-      String(dia.costo),
       String(dia.mensajes),
       String(dia.alertas),
     ]);
   }
 
-  // --- Footer (todas las páginas) -------------------------------------------
+  // --- Logo + footer (todas las páginas) ------------------------------------
   const ymdGeneracion = ymdFromInstant(data.rango.generadoEn) ?? data.rango.desde;
   const fechaGeneracion = etiquetaFechaLarga(ymdGeneracion);
   const paginas = doc.getPages();
   paginas.forEach((pagina, indice) => {
+    // Misma imagen incrustada; solo cambia la posición de dibujo por página.
+    if (logo) dibujarLogo(pagina, logo);
     const izquierda = ajustarTexto(
       `Generado por el dashboard Senior-IA · ${fechaGeneracion}`,
       font,

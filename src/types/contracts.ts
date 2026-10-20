@@ -713,7 +713,6 @@ export interface ReporteKpis {
     salientes: number;
     duracionPromedioSeg: number | null;
     minutosTotales: number;
-    costoTotal: number;
   };
   mensajes: { total: number; entrantes: number; salientes: number };
   usuarios: { nuevosEnPeriodo: number; totalActivos: number };
@@ -740,7 +739,6 @@ export interface ReporteDiaDetalle {
   etiqueta: string; // "13 oct"
   llamadas: number;
   minutos: number;
-  costo: number;
   mensajes: number;
   alertas: number;
 }
@@ -753,7 +751,6 @@ export interface ReporteLlamadaItem {
   tipo: LlamadaRow["tipo_llamada"];
   estado: LlamadaRow["estado"];
   duracionSeg: number | null;
-  costo: number | null;
 }
 
 export interface ReporteData {

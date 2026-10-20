@@ -3,8 +3,7 @@
  * -----------------------------------------------------------------------------
  * `buildReporteCsv(data)` genera el CSV del reporte (RFC 4180) con:
  *   1. Cabecera + metadatos del rango.
- *   2. Resumen general (todas las KPI del contrato; montos sin símbolo de
- *      moneda, con la nota "Costo en USD" en el encabezado de sección).
+ *   2. Resumen general (todas las KPI del contrato).
  *   3. Detalle por día (serie MX continua).
  *   4. Detalle de llamadas (tope 5,000; nota si `detalleTruncado`).
  *
@@ -63,7 +62,6 @@ export function filasResumen(data: ReporteData): { metrica: string; valor: strin
       valor: num(kpis.llamadas.duracionPromedioSeg),
     },
     { metrica: "Minutos totales", valor: String(kpis.llamadas.minutosTotales) },
-    { metrica: "Costo total", valor: String(kpis.llamadas.costoTotal) },
     { metrica: "Mensajes totales", valor: String(kpis.mensajes.total) },
     { metrica: "Mensajes entrantes", valor: String(kpis.mensajes.entrantes) },
     { metrica: "Mensajes salientes", valor: String(kpis.mensajes.salientes) },
@@ -110,7 +108,6 @@ export function buildReporteCsv(data: ReporteData): string {
 
   // --- 2. Resumen general ---------------------------------------------------
   filas.push(linea("RESUMEN GENERAL"));
-  filas.push(linea("Nota: Costo en USD"));
   filas.push(linea("Métrica", "Valor"));
   for (const { metrica, valor } of filasResumen(data)) {
     filas.push(linea(metrica, valor));
@@ -119,14 +116,13 @@ export function buildReporteCsv(data: ReporteData): string {
 
   // --- 3. Detalle por día ---------------------------------------------------
   filas.push(linea("DETALLE POR DÍA"));
-  filas.push(linea("Fecha", "Llamadas", "Minutos", "Costo USD", "Mensajes", "Alertas"));
+  filas.push(linea("Fecha", "Llamadas", "Minutos", "Mensajes", "Alertas"));
   for (const dia of data.porDia) {
     filas.push(
       linea(
         dia.fecha,
         String(dia.llamadas),
         String(dia.minutos),
-        String(dia.costo),
         String(dia.mensajes),
         String(dia.alertas),
       ),
@@ -145,7 +141,6 @@ export function buildReporteCsv(data: ReporteData): string {
       "Tipo",
       "Estado",
       "Duración (s)",
-      "Costo USD",
     ),
   );
   for (const llamada of data.llamadas) {
@@ -158,7 +153,6 @@ export function buildReporteCsv(data: ReporteData): string {
         labelOf(llamada.tipo, TIPO_LLAMADA_LABEL),
         labelOf(llamada.estado, ESTADO_LLAMADA_LABEL),
         num(llamada.duracionSeg),
-        num(llamada.costo),
       ),
     );
   }

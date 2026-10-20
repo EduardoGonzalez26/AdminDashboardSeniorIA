@@ -10,8 +10,8 @@
  * Decisiones:
  *   - Todas las queries usan columnas explícitas (nunca `*`) y el rango
  *     semiabierto `.gte(desdeIso).lt(hastaIso)`.
- *   - `costo`/`usados`/`total` (numeric/bigint de PostgREST) se normalizan con
- *     `Number()` para tolerar que lleguen como número o string.
+ *   - Los valores numeric/bigint de PostgREST (`duracion`, `usados`, `total`)
+ *     se normalizan con `numOrNull()` para tolerar número o string.
  *   - Filas de `whatsapp_mensajes` con `fecha_envio NULL` quedan FUERA del
  *     reporte (no tienen día de calendario asignable); el worker las deja NULL
  *     solo si Twilio no reportó fecha.
@@ -87,7 +87,6 @@ function exigirOk(res: ResultadoConError, etiqueta: string): void {
 interface LlamadaLigera {
   fecha_inicio: string | null;
   duracion: number | string | null;
-  costo: number | string | null;
   estado: LlamadaRow["estado"];
   direccion: LlamadaRow["direccion"];
 }
@@ -100,7 +99,6 @@ interface LlamadaDetalle {
   tipo_llamada: LlamadaRow["tipo_llamada"];
   estado: LlamadaRow["estado"];
   duracion: number | string | null;
-  costo: number | string | null;
   usuario_id: string | null;
 }
 
@@ -183,7 +181,7 @@ export async function buildReporte(
     // Llamadas: filas ligeras para promedio/minutos/serie diaria.
     client
       .from("llamadas")
-      .select("fecha_inicio, duracion, costo, estado, direccion")
+      .select("fecha_inicio, duracion, estado, direccion")
       .gte("fecha_inicio", desdeIso)
       .lt("fecha_inicio", hastaIso),
     // WhatsApp: conteos por dirección (solo filas con fecha_envio en rango).
@@ -259,7 +257,7 @@ export async function buildReporte(
     client
       .from("llamadas")
       .select(
-        "fecha_inicio, from_number, to_number, direccion, tipo_llamada, estado, duracion, costo, usuario_id",
+        "fecha_inicio, from_number, to_number, direccion, tipo_llamada, estado, duracion, usuario_id",
         { count: "exact" },
       )
       .gte("fecha_inicio", desdeIso)
@@ -297,10 +295,6 @@ export async function buildReporte(
   const duracionPromedioSeg =
     duraciones.length > 0 ? Math.round(segundosTotales / duraciones.length) : null;
   const minutosTotales = redondear(segundosTotales / 60, 1);
-  const costoTotal = redondear(
-    filasLlamadas.reduce((acc, r) => acc + (numOrNull(r.costo) ?? 0), 0),
-    4,
-  );
 
   // --- Feedback: total, resueltas y desglose por tipo ------------------------
   const filasFeedback = (feedbackRes.data ?? []) as unknown as Pick<
@@ -333,13 +327,10 @@ export async function buildReporte(
   // --- Serie diaria (días MX continuos del rango, rellenando 0) --------------
   const llamadasPorYmd = new Map<string, number>();
   const minutosPorYmd = new Map<string, number>();
-  const costoPorYmd = new Map<string, number>();
   for (const r of filasLlamadas) {
     acumularPorDia(llamadasPorYmd, r.fecha_inicio, 1);
     const dur = numOrNull(r.duracion);
     if (dur !== null) acumularPorDia(minutosPorYmd, r.fecha_inicio, dur);
-    const costo = numOrNull(r.costo);
-    if (costo !== null) acumularPorDia(costoPorYmd, r.fecha_inicio, costo);
   }
 
   const mensajesPorYmd = new Map<string, number>();
@@ -358,7 +349,6 @@ export async function buildReporte(
       etiqueta: etiquetaDia(ymd),
       llamadas: llamadasPorYmd.get(ymd) ?? 0,
       minutos: redondear((minutosPorYmd.get(ymd) ?? 0) / 60, 1),
-      costo: redondear(costoPorYmd.get(ymd) ?? 0, 4),
       mensajes: mensajesPorYmd.get(ymd) ?? 0,
       alertas: alertasPorYmd.get(ymd) ?? 0,
     }),
@@ -380,7 +370,6 @@ export async function buildReporte(
     tipo: r.tipo_llamada,
     estado: r.estado,
     duracionSeg: numOrNull(r.duracion),
-    costo: numOrNull(r.costo),
   }));
 
   const rango: ReporteRango = {
@@ -398,7 +387,6 @@ export async function buildReporte(
       salientes: llamadasSalientesRes.count ?? 0,
       duracionPromedioSeg,
       minutosTotales,
-      costoTotal,
     },
     mensajes: {
       total: mensajesTotalRes.count ?? 0,
