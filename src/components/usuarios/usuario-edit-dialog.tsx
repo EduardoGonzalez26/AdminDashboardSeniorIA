@@ -4,6 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { updateUsuario } from "@/actions/usuarios";
 import { useServerAction } from "@/components/shared/use-server-action";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -74,6 +75,10 @@ export function UsuarioEditDialog({
   const { run, isPending, error } = useServerAction(updateUsuario, {
     successMessage: "Usuario actualizado correctamente",
   });
+
+  // Solo `admin` puede editar; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

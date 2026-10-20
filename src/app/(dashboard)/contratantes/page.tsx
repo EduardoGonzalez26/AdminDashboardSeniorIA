@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Briefcase, Pencil, Plus } from "lucide-react";
 import { listContratantes, deleteContratante } from "@/actions/contratantes";
+import { getCurrentAdminAction } from "@/actions/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -48,7 +49,11 @@ export default async function ContratantesPage({
   const estadoMembresia = enumParam(searchParams, "estadoMembresia", MEMBRESIAS);
   const plan = enumParam(searchParams, "plan", PLANES);
 
-  const res = await listContratantes({ page, pageSize: 25, q, estadoMembresia, plan });
+  const [res, current] = await Promise.all([
+    listContratantes({ page, pageSize: 25, q, estadoMembresia, plan }),
+    getCurrentAdminAction(),
+  ]);
+  const isAdmin = current.ok && current.data?.role === "admin";
 
   const filters = [
     { type: "search" as const, key: "q", placeholder: "Buscar por nombre, email o teléfono…" },
@@ -72,15 +77,17 @@ export default async function ContratantesPage({
         title="Contratantes"
         description="Titulares de cuenta que pagan el servicio."
       >
-        <ContratanteFormDialog
-          contratante={null}
-          trigger={
-            <Button>
-              <Plus className="h-4 w-4" />
-              Nuevo contratante
-            </Button>
-          }
-        />
+        {isAdmin ? (
+          <ContratanteFormDialog
+            contratante={null}
+            trigger={
+              <Button>
+                <Plus className="h-4 w-4" />
+                Nuevo contratante
+              </Button>
+            }
+          />
+        ) : null}
       </PageHeader>
 
       <Suspense fallback={null}>
@@ -106,7 +113,9 @@ export default async function ContratantesPage({
                 <TableHead>Plan</TableHead>
                 <TableHead>Membresía</TableHead>
                 <TableHead>Relación</TableHead>
-                <TableHead className="w-28 text-right">Acciones</TableHead>
+                {isAdmin ? (
+                  <TableHead className="w-28 text-right">Acciones</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -126,23 +135,25 @@ export default async function ContratantesPage({
                     </StatusBadge>
                   </TableCell>
                   <TableCell>{c.relacion_con_adulto ?? "—"}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <ContratanteFormDialog
-                        contratante={c}
-                        trigger={
-                          <Button variant="ghost" size="sm" aria-label={`Editar ${c.nombre_completo}`}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DeleteEntityButton
-                        action={deleteContratante}
-                        id={c.id}
-                        entityName="Contratante"
-                      />
-                    </div>
-                  </TableCell>
+                  {isAdmin ? (
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <ContratanteFormDialog
+                          contratante={c}
+                          trigger={
+                            <Button variant="ghost" size="sm" aria-label={`Editar ${c.nombre_completo}`}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DeleteEntityButton
+                          action={deleteContratante}
+                          id={c.id}
+                          entityName="Contratante"
+                        />
+                      </div>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

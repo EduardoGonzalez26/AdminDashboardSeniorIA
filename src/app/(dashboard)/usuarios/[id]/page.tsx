@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { getUsuario } from "@/actions/usuarios";
+import { getCurrentAdminAction } from "@/actions/auth";
 import { ErrorState } from "@/components/shared/error-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EliminarUsuarioDialog } from "@/components/usuarios/eliminar-usuario-dialog";
@@ -62,7 +63,11 @@ export default async function UsuarioDetallePage({
 }: {
   params: { id: string };
 }) {
-  const res = await getUsuario({ id: params.id });
+  const [res, current] = await Promise.all([
+    getUsuario({ id: params.id }),
+    getCurrentAdminAction(),
+  ]);
+  const isAdmin = current.ok && current.data?.role === "admin";
 
   if (!res.ok) {
     return (
@@ -125,28 +130,32 @@ export default async function UsuarioDetallePage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <UsuarioEditDialog
-                usuario={usuario}
-                trigger={
-                  <Button variant="outline" size="sm">
-                    <Pencil className="h-4 w-4" />
-                    Editar
-                  </Button>
-                }
-              />
-              {usuario.activo ? (
-                <DesactivarUsuarioDialog
-                  id={usuario.id}
-                  nombre={usuario.nombre}
-                  trigger={
-                    <Button variant="destructive" size="sm">
-                      Desactivar
-                    </Button>
-                  }
-                />
-              ) : (
-                <ReactivarUsuarioButton id={usuario.id} nombre={usuario.nombre} />
-              )}
+              {isAdmin ? (
+                <>
+                  <UsuarioEditDialog
+                    usuario={usuario}
+                    trigger={
+                      <Button variant="outline" size="sm">
+                        <Pencil className="h-4 w-4" />
+                        Editar
+                      </Button>
+                    }
+                  />
+                  {usuario.activo ? (
+                    <DesactivarUsuarioDialog
+                      id={usuario.id}
+                      nombre={usuario.nombre}
+                      trigger={
+                        <Button variant="destructive" size="sm">
+                          Desactivar
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <ReactivarUsuarioButton id={usuario.id} nombre={usuario.nombre} />
+                  )}
+                </>
+              ) : null}
             </div>
           </div>
         </CardContent>
@@ -479,59 +488,61 @@ export default async function UsuarioDetallePage({
         </TabsContent>
       </Tabs>
 
-      <Card className="border-destructive/40">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-destructive">
-            <Trash2 className="h-5 w-5" aria-hidden="true" />
-            Zona de peligro
-          </CardTitle>
-          <CardDescription className="max-w-3xl">
-            <strong className="font-medium text-foreground">Desactivar</strong>{" "}
-            es una baja lógica y reversible: el usuario deja de recibir
-            llamadas y puedes reactivarlo después.{" "}
-            <strong className="font-medium text-foreground">
-              Eliminar definitivamente
-            </strong>{" "}
-            borra su perfil y sus datos personales; es irreversible.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col gap-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-medium">
-                Eliminar definitivamente a {usuario.nombre}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Se eliminarán el perfil, la memoria, los recordatorios, los
-                cuidadores, la bitácora, las alertas, el feedback y la historia
-                de vida del usuario. El historial operativo de llamadas y
-                mensajes se conservará sin vínculo al usuario; se anonimizan los
-                registros asociados y, cuando el teléfono es válido para el
-                sistema, se registra una supresión para evitar reasociaciones.
-              </p>
+      {isAdmin ? (
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              Zona de peligro
+            </CardTitle>
+            <CardDescription className="max-w-3xl">
+              <strong className="font-medium text-foreground">Desactivar</strong>{" "}
+              es una baja lógica y reversible: el usuario deja de recibir
+              llamadas y puedes reactivarlo después.{" "}
+              <strong className="font-medium text-foreground">
+                Eliminar definitivamente
+              </strong>{" "}
+              borra su perfil y sus datos personales; es irreversible.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col gap-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Eliminar definitivamente a {usuario.nombre}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Se eliminarán el perfil, la memoria, los recordatorios, los
+                  cuidadores, la bitácora, las alertas, el feedback y la historia
+                  de vida del usuario. El historial operativo de llamadas y
+                  mensajes se conservará sin vínculo al usuario; se anonimizan los
+                  registros asociados y, cuando el teléfono es válido para el
+                  sistema, se registra una supresión para evitar reasociaciones.
+                </p>
+              </div>
+              <EliminarUsuarioDialog
+                usuario={{
+                  id: usuario.id,
+                  nombre: usuario.nombre,
+                  telefono_whatsapp: usuario.telefono_whatsapp,
+                  activo: usuario.activo,
+                }}
+                trigger={
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="w-full shrink-0 sm:w-auto"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Eliminar definitivamente
+                  </Button>
+                }
+              />
             </div>
-            <EliminarUsuarioDialog
-              usuario={{
-                id: usuario.id,
-                nombre: usuario.nombre,
-                telefono_whatsapp: usuario.telefono_whatsapp,
-                activo: usuario.activo,
-              }}
-              trigger={
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="w-full shrink-0 sm:w-auto"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Eliminar definitivamente
-                </Button>
-              }
-            />
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

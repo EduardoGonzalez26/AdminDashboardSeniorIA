@@ -19,6 +19,11 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /**
+   * Si `true`, el ítem solo se muestra para `admin` (se oculta a `manager`).
+   * El backend ya bloquea el acceso con 403; esto es el gating de UI.
+   */
+  adminOnly?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -34,5 +39,5 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/cuidadores", label: "Cuidadores", icon: HeartHandshake },
   { href: "/contratantes", label: "Contratantes", icon: Briefcase },
   { href: "/auditoria", label: "Auditoría", icon: History },
-  { href: "/seguridad", label: "Seguridad", icon: ShieldCheck },
+  { href: "/seguridad", label: "Seguridad", icon: ShieldCheck, adminOnly: true },
 ];

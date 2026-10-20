@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fondo oscuro -->
+  <rect width="64" height="64" rx="14" fill="#0B0F19" />
+
+  <!-- Pista de fondo del medidor -->
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#1E293B" stroke-width="6" />
+
+  <!-- Anillo métrico circular de progreso -->
+  <circle cx="32" cy="32" r="21" fill="none" stroke="url(#ringGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="132" stroke-dashoffset="40" transform="rotate(-90 32 32)" />
+
+  <!-- Chispa IA centralizada -->
+  <path d="M32 20 C32 24.5 34.5 27 39 27 C34.5 27 32 29.5 32 34 C32 29.5 29.5 27 25 27 C29.5 27 32 24.5 32 20 Z" fill="#E9D5FF" />
+</svg>

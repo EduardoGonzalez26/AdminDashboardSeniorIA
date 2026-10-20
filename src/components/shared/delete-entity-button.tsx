@@ -3,6 +3,7 @@
 import { Loader2, Trash2 } from "lucide-react";
 import { useServerAction } from "@/components/shared/use-server-action";
 import { ConfirmAction } from "@/components/shared/confirm-dialog";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/types/contracts";
 
@@ -22,6 +23,10 @@ export function DeleteEntityButton({
   const { run, isPending } = useServerAction(action, {
     successMessage: `${entityName} eliminado`,
   });
+
+  // Solo `admin` puede eliminar; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   return (
     <ConfirmAction

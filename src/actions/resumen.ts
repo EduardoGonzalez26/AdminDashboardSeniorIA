@@ -9,7 +9,7 @@
  * verano desde 2022); "semana" = 7 días; "mes" = 30 días (ventanas rodantes).
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getSubscriptionUsage } from "@/lib/elevenlabs";
 import { listTwilioMessages } from "@/lib/twilio";
@@ -68,7 +68,7 @@ function serieLlamadasPorDia(
 
 export async function getResumen(): Promise<ActionResult<ResumenKpi>> {
   return safeAction(async (): Promise<ResumenKpi> => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
 
     const hoyIso = startOfTodayMexicoIso();

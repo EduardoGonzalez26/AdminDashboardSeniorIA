@@ -6,7 +6,7 @@
  * El transcript se obtiene en vivo de ElevenLabs por `conversation_id`.
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getConversationTranscript } from "@/lib/elevenlabs";
 import { requireRow } from "@/lib/guard";
@@ -28,7 +28,7 @@ export async function listLlamadas(
   input: ListLlamadasInput = {},
 ): Promise<ActionResult<Paginated<LlamadaListItem>>> {
   return safeAction(async () => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
     const { page, pageSize, from, to } = normalizePagination(input);
 
@@ -64,7 +64,7 @@ export async function getLlamada(
   input: GetLlamadaInput,
 ): Promise<ActionResult<LlamadaRow>> {
   return safeAction(async (): Promise<LlamadaRow> => {
-    await requireAdmin();
+    await requireReadAccess();
     const id = parseInput(uuidSchema, input.id);
     return requireRow<LlamadaRow>("llamadas", id);
   });
@@ -74,7 +74,7 @@ export async function getTranscript(input: {
   conversationId: string;
 }): Promise<ActionResult<Transcript>> {
   return safeAction(async (): Promise<Transcript> => {
-    await requireAdmin();
+    await requireReadAccess();
     if (!input?.conversationId?.trim()) {
       throw new ValidationError("conversationId es requerido");
     }

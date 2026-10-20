@@ -5,8 +5,8 @@
  * requiere una sesión de admin existente. Este script resuelve el "huevo y la
  * gallina" creando las cuentas iniciales directamente con el service role.
  *
- * Decisión del PO: 1 admin + 3 devs, TODOS con rol `admin` (permisos completos).
- * La distinción "admin"/"dev" es organizativa, no de permisos en código.
+ * Decisión del PO: 1 admin + 3 devs con rol `admin` (permisos completos) y
+ * 1 manager (`xavier`) con rol `manager` (solo lectura + exportar PDF).
  *
  * Uso (NUNCA hardcodees la contraseña; va por entorno):
  *   echo 'BOOTSTRAP_ADMIN_PASSWORD=<temporal>' >> .env
@@ -17,11 +17,12 @@
 import "dotenv/config";
 import { getServiceClient } from "@/lib/supabase/service";
 
-const NOMINADOS: ReadonlyArray<{ email: string }> = [
-  { email: "jorge@webi.mx" }, // admin
-  { email: "axel@webi.mx" }, // dev
-  { email: "diego.carrillo@webi.mx" }, // dev
-  { email: "eduardo@webi.mx" }, // dev
+const NOMINADOS: ReadonlyArray<{ email: string; role: "admin" | "manager" }> = [
+  { email: "jorge@webi.mx", role: "admin" },
+  { email: "axel@webi.mx", role: "admin" },
+  { email: "diego.carrillo@webi.mx", role: "admin" },
+  { email: "eduardo@webi.mx", role: "admin" },
+  { email: "xavier@webi.mx", role: "manager" },
 ];
 
 async function main(): Promise<void> {
@@ -35,16 +36,16 @@ async function main(): Promise<void> {
   let creados = 0;
   let existentes = 0;
 
-  for (const { email } of NOMINADOS) {
+  for (const { email, role } of NOMINADOS) {
     const { data, error } = await client.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      app_metadata: { role: "admin" },
+      app_metadata: { role },
     });
 
     if (error) {
-      if (/already registered/i.test(error.message)) {
+      if (/already (been )?registered/i.test(error.message)) {
         console.log(`[skip] ${email} — ya existe`);
         existentes += 1;
       } else {

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { HeartHandshake, Pencil, Plus } from "lucide-react";
 import { listCuidadores } from "@/actions/cuidadores";
 import { listUsuarios } from "@/actions/usuarios";
+import { getCurrentAdminAction } from "@/actions/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -38,13 +39,15 @@ export default async function CuidadoresPage({
   const q = strParam(searchParams, "q");
   const nivelEscalacion = enumParam(searchParams, "nivelEscalacion", NIVELES);
 
-  const [res, usuariosRes] = await Promise.all([
+  const [res, usuariosRes, current] = await Promise.all([
     listCuidadores({ page, pageSize: 25, q, nivelEscalacion }),
     listUsuarios({ page: 1, pageSize: 200 }),
+    getCurrentAdminAction(),
   ]);
 
   const usuarios = usuariosRes.ok ? usuariosRes.data.items : [];
   const nombrePorId = new Map(usuarios.map((u) => [u.id, u.nombre]));
+  const isAdmin = current.ok && current.data?.role === "admin";
 
   const filters = [
     { type: "search" as const, key: "q", placeholder: "Buscar por nombre o teléfono…" },
@@ -62,16 +65,18 @@ export default async function CuidadoresPage({
         title="Cuidadores"
         description="Contactos de emergencia y personas de apoyo."
       >
-        <CuidadorFormDialog
-          cuidador={null}
-          usuarios={usuarios}
-          trigger={
-            <Button>
-              <Plus className="h-4 w-4" />
-              Nuevo cuidador
-            </Button>
-          }
-        />
+        {isAdmin ? (
+          <CuidadorFormDialog
+            cuidador={null}
+            usuarios={usuarios}
+            trigger={
+              <Button>
+                <Plus className="h-4 w-4" />
+                Nuevo cuidador
+              </Button>
+            }
+          />
+        ) : null}
       </PageHeader>
 
       <Suspense fallback={null}>
@@ -98,7 +103,9 @@ export default async function CuidadoresPage({
                 <TableHead>Adulto mayor</TableHead>
                 <TableHead>Alertas riesgo</TableHead>
                 <TableHead>Resumen diario</TableHead>
-                <TableHead className="w-28 text-right">Acciones</TableHead>
+                {isAdmin ? (
+                  <TableHead className="w-28 text-right">Acciones</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -129,24 +136,26 @@ export default async function CuidadoresPage({
                   </TableCell>
                   <TableCell>{c.recibe_alertas_riesgo ? "Sí" : "No"}</TableCell>
                   <TableCell>{c.recibe_resumen_diario ? "Sí" : "No"}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <CuidadorFormDialog
-                        cuidador={c}
-                        usuarios={usuarios}
-                        trigger={
-                          <Button variant="ghost" size="sm" aria-label={`Editar ${c.nombre}`}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        }
-                      />
-                      <DeleteEntityButton
-                        action={deleteCuidador}
-                        id={c.id}
-                        entityName="Cuidador"
-                      />
-                    </div>
-                  </TableCell>
+                  {isAdmin ? (
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <CuidadorFormDialog
+                          cuidador={c}
+                          usuarios={usuarios}
+                          trigger={
+                            <Button variant="ghost" size="sm" aria-label={`Editar ${c.nombre}`}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          }
+                        />
+                        <DeleteEntityButton
+                          action={deleteCuidador}
+                          id={c.id}
+                          entityName="Cuidador"
+                        />
+                      </div>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

@@ -42,6 +42,10 @@ export function SidebarContent({
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
+  // Ocultar módulos restringidos según el rol (p. ej. Seguridad solo admin).
+  const isAdmin = admin?.role === "admin";
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+
   return (
     <div className="flex h-full flex-col">
       <div className="border-b px-3 py-3">
@@ -51,7 +55,7 @@ export function SidebarContent({
         <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Módulos
         </p>
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           return (

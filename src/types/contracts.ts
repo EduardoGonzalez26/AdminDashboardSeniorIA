@@ -280,7 +280,12 @@ export interface UsuarioResuelto {
 export interface AdminInfo {
   id: string;
   email: string;
-  role: "admin";
+  /**
+   * Rol real del usuario: `admin` (permisos completos) o `manager`
+   * (solo lectura). El frontend lo usa para ocultar acciones de escritura y
+   * el módulo de Seguridad a los `manager`.
+   */
+  role: "admin" | "manager";
   /** Nombre amigable si el admin lo definió en user_metadata. */
   nombre: string | null;
   /** Si el admin tiene MFA activo (TOTP). */

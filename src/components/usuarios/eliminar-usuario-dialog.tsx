@@ -9,6 +9,7 @@ import {
 } from "@/actions/usuarios";
 import { formatNumber } from "@/components/shared/format";
 import { useServerAction } from "@/components/shared/use-server-action";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -446,6 +447,10 @@ export function EliminarUsuarioDialog({
   const [open, setOpen] = React.useState(false);
   const [isPending, setIsPending] = React.useState(false);
   const [session, setSession] = React.useState(0);
+
+  // Solo `admin` puede eliminar; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   const handleOpenChange = (next: boolean) => {
     if (!next && isPending) return;

@@ -8,11 +8,12 @@ import { NextResponse, type NextRequest } from "next/server";
  *      inline que genera) y fija la cabecera `Content-Security-Policy` de la
  *      respuesta con ese nonce.
  *   2. Refresca la sesión (cookies HttpOnly).
- *   3. Verifica el rol `admin` (claim `app_metadata.role`) y redirige a /login
- *      si no hay sesión o el usuario no es admin.
+ *   3. Verifica el rol `admin`/`manager` (claim `app_metadata.role`) y redirige
+ *      a /login si no hay sesión o el usuario no tiene ninguno de los dos roles.
  *
  * El redirect del CLIENTE no es seguridad: la verificación real ocurre en cada
- * Server Action con `requireAdmin()`. Esto solo protege la navegación.
+ * Server Action con `requireAdmin()`/`requireReadAccess()`. Esto solo protege la
+ * navegación.
  */
 
 const IS_PROD = process.env.NODE_ENV === "production";
@@ -96,8 +97,8 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAdmin =
-    (user?.app_metadata as { role?: unknown } | undefined)?.role === "admin";
+  const role = (user?.app_metadata as { role?: unknown } | undefined)?.role;
+  const hasDashboardRole = role === "admin" || role === "manager";
   const pathname = request.nextUrl.pathname;
   const isLoginPage = pathname.startsWith("/login");
   // Rutas públicas (assets, health) que no requieren auth.
@@ -106,7 +107,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon");
 
-  if (!isPublicPath && !isLoginPage && !isAdmin) {
+  if (!isPublicPath && !isLoginPage && !hasDashboardRole) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
@@ -115,7 +116,7 @@ export async function middleware(request: NextRequest) {
     return redirect;
   }
 
-  if (isAdmin && isLoginPage) {
+  if (hasDashboardRole && isLoginPage) {
     const home = request.nextUrl.clone();
     home.pathname = "/";
     home.search = "";

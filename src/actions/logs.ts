@@ -6,7 +6,7 @@
  * adicional como defensa.
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { normalizePagination, paginated } from "@/lib/pagination";
 import type {
@@ -20,7 +20,7 @@ export async function listLogs(
   input: ListLogsInput = {},
 ): Promise<ActionResult<Paginated<LogRow>>> {
   return safeAction(async () => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
     const { page, pageSize, from, to } = normalizePagination(input);
 

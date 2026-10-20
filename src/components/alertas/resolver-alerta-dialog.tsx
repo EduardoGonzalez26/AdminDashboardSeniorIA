@@ -4,6 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { resolverAlerta } from "@/actions/alertas";
 import { useServerAction } from "@/components/shared/use-server-action";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +31,10 @@ export function ResolverAlertaDialog({
   const { run, isPending, error } = useServerAction(resolverAlerta, {
     successMessage: "Alerta marcada como resuelta",
   });
+
+  // Solo `admin` puede resolver; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   const handleConfirm = async () => {
     const data = await run({ id, resolucion: resolucion.trim() || undefined });

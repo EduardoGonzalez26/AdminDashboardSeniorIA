@@ -129,8 +129,10 @@ export async function logout(
 }
 
 /**
- * Identidad del admin actual (para gate del layout en el cliente).
- * Devuelve `null` si no hay sesión o el usuario no es admin (sin error).
+ * Identidad del usuario actual (para gate del layout en el cliente).
+ * Devuelve `null` si no hay sesión o el usuario no es `admin`/`manager`
+ * (sin error). Incluye el `role` real para que el frontend distinga
+ * `admin` (escritura + seguridad) de `manager` (solo lectura).
  */
 export async function getCurrentAdminAction(): Promise<
   ActionResult<AdminInfo | null>
@@ -142,7 +144,7 @@ export async function getCurrentAdminAction(): Promise<
     } = await client.auth.getUser();
     if (!user) return null;
     const role = (user.app_metadata as { role?: unknown } | undefined)?.role;
-    if (role !== "admin") return null;
+    if (role !== "admin" && role !== "manager") return null;
     return toAdminInfo(user);
   });
 }

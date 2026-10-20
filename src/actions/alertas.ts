@@ -4,7 +4,7 @@
  * Módulo 7 — Alertas de bienestar (lista + resolver).
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireAdmin, requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getClientIp, registrarAuditoria } from "@/lib/audit";
 import { assertNotResolved, requireRow } from "@/lib/guard";
@@ -24,7 +24,7 @@ export async function listAlertas(
   input: ListAlertasInput = {},
 ): Promise<ActionResult<Paginated<AlertaListItem>>> {
   return safeAction(async () => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
     const { page, pageSize, from, to } = normalizePagination(input);
 

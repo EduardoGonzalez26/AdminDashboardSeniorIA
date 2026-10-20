@@ -9,7 +9,7 @@
  * descarga: `GET /api/reportes/export?...`, ver `src/app/api/reportes/export`).
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { buildReporte } from "@/lib/reportes/build";
 import { getReporteSchema, parseInput } from "@/lib/validation";
 import type { ActionResult, GetReporteInput, ReporteData } from "@/types/contracts";
@@ -18,8 +18,8 @@ export async function getReporte(
   input: GetReporteInput,
 ): Promise<ActionResult<ReporteData>> {
   return safeAction(async () => {
-    const admin = await requireAdmin();
+    const user = await requireReadAccess();
     const parsed = parseInput(getReporteSchema, input ?? {});
-    return buildReporte(parsed, admin.email ?? "admin");
+    return buildReporte(parsed, user.email ?? "usuario");
   });
 }

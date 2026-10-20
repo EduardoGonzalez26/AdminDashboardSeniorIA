@@ -1,4 +1,5 @@
 import { ShieldCheck, UserPlus } from "lucide-react";
+import { redirect } from "next/navigation";
 import { listAdmins, listMfaFactors } from "@/actions/seguridad";
 import { getCurrentAdminAction } from "@/actions/auth";
 import { PageHeader } from "@/components/shared/page-header";
@@ -29,13 +30,19 @@ import {
 export const metadata = { title: "Seguridad · Senior-IA" };
 
 export default async function SeguridadPage() {
-  const [current, admins, factors] = await Promise.all([
-    getCurrentAdminAction(),
+  const current = await getCurrentAdminAction();
+  const currentAdmin = current.ok ? current.data : null;
+
+  // Gating de UX: Seguridad es solo para `admin`. El backend ya devuelve 403,
+  // pero redirigimos antes de renderizar (y antes de cargar datos admin-only).
+  if (currentAdmin?.role !== "admin") {
+    redirect("/resumen");
+  }
+
+  const [admins, factors] = await Promise.all([
     listAdmins(),
     listMfaFactors(),
   ]);
-
-  const currentAdmin = current.ok ? current.data : null;
 
   return (
     <div className="space-y-6">

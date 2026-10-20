@@ -6,9 +6,26 @@ import { getServerEnv } from "@/lib/env";
 import { AuthError, ForbiddenError } from "@/lib/errors";
 import type { AdminInfo } from "@/types/contracts";
 
+/**
+ * Roles de acceso al dashboard.
+ *   - `admin`   → permisos completos (lectura + escritura + seguridad).
+ *   - `manager` → solo lectura (listar/ver todos los módulos, sin escritura).
+ */
+export type Role = "admin" | "manager";
+
 export interface AdminIdentity {
   id: string;
   email: string | undefined;
+  role: Role;
+}
+
+/**
+ * Lee el rol del claim `app_metadata.role` del usuario. Devuelve `null` si no
+ * es un rol reconocido (`admin`/`manager`); no se confía en valores arbitrarios.
+ */
+function roleFromUser(user: User): Role | null {
+  const role = (user.app_metadata as { role?: unknown } | undefined)?.role;
+  return role === "admin" || role === "manager" ? role : null;
 }
 
 /**
@@ -70,7 +87,10 @@ export async function createSessionClient(): Promise<SupabaseClient> {
   });
 }
 
-/** Devuelve la identidad del admin actual o `null` (sin lanzar). */
+/**
+ * Devuelve la identidad del usuario actual (admin o manager) con su `role`
+ * real, o `null` si no hay sesión o el rol no es `admin`/`manager` (sin lanzar).
+ */
 export async function getCurrentAdmin(): Promise<AdminIdentity | null> {
   const client = await createSessionClient();
   const {
@@ -78,12 +98,39 @@ export async function getCurrentAdmin(): Promise<AdminIdentity | null> {
     error,
   } = await client.auth.getUser();
   if (error || !user) return null;
-  if (user.app_metadata?.role !== "admin") return null;
-  return { id: user.id, email: user.email };
+  const role = roleFromUser(user);
+  if (!role) return null;
+  return { id: user.id, email: user.email, role };
 }
 
 /**
- * Guard de autorización a usar en CADA Server Action / Route Handler.
+ * Guard de SOLO LECTURA: permite `admin` y `manager`.
+ * Lanza `AuthError` (401) si no hay sesión o `ForbiddenError` (403) si el rol
+ * no es `admin` ni `manager`. Devuelve la identidad con el `role` real.
+ */
+export async function requireReadAccess(): Promise<AdminIdentity> {
+  const client = await createSessionClient();
+  const {
+    data: { user },
+    error,
+  } = await client.auth.getUser();
+
+  if (error || !user) {
+    throw new AuthError("No hay sesión activa o expiró");
+  }
+
+  const role = roleFromUser(user);
+  if (role !== "admin" && role !== "manager") {
+    throw new ForbiddenError(
+      "Requiere rol de administrador o de solo lectura (manager)",
+    );
+  }
+
+  return { id: user.id, email: user.email, role };
+}
+
+/**
+ * Guard de ESCRITURA/SEGURIDAD: SOLO `admin`.
  * Lanza `AuthError` (401) o `ForbiddenError` (403) si no es admin.
  */
 export async function requireAdmin(): Promise<AdminIdentity> {
@@ -97,21 +144,25 @@ export async function requireAdmin(): Promise<AdminIdentity> {
     throw new AuthError("No hay sesión activa o expiró");
   }
 
-  const role = (user.app_metadata as { role?: unknown } | undefined)?.role;
+  const role = roleFromUser(user);
   if (role !== "admin") {
     throw new ForbiddenError("Requiere rol de administrador");
   }
 
-  return { id: user.id, email: user.email };
+  return { id: user.id, email: user.email, role };
 }
 
 /** Convierte un `User` de Supabase Auth a `AdminInfo` para el frontend. */
 export function toAdminInfo(user: User): AdminInfo {
   const factors = (user.factors as { id: string }[] | undefined) ?? [];
+  // Rol real (admin/manager). Si el claim no es reconocible, degradamos a
+  // "manager" (least-privilege): jamás conceder "admin" por defecto. Los
+  // llamadores garantizan un rol válido, por lo que este fallback es defensivo.
+  const role = roleFromUser(user) ?? "manager";
   return {
     id: user.id,
     email: user.email ?? "",
-    role: "admin",
+    role,
     nombre:
       (user.user_metadata as { nombre?: string } | undefined)?.nombre ?? null,
     mfaEnabled: factors.length > 0,

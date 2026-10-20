@@ -8,7 +8,7 @@
  * desde la BD local, ligado por `usuario_id`, en vez de leer Twilio en vivo.
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { requireRow } from "@/lib/guard";
 import { normalizarTelefonoE164 } from "@/lib/phone";
@@ -47,7 +47,7 @@ export async function getHiloWhatsApp(
   input: GetHiloWhatsAppInput,
 ): Promise<ActionResult<WhatsAppHilo>> {
   return safeAction(async (): Promise<WhatsAppHilo> => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
 
     const { usuarioId, limite: limiteInput } = parseInput(

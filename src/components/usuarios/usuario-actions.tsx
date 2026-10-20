@@ -4,6 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { desactivarUsuario, updateUsuario } from "@/actions/usuarios";
 import { useServerAction } from "@/components/shared/use-server-action";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +33,10 @@ export function DesactivarUsuarioDialog({
   const { run, isPending, error } = useServerAction(desactivarUsuario, {
     successMessage: "Usuario desactivado",
   });
+
+  // Solo `admin` puede desactivar; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   const handleConfirm = async () => {
     const data = await run({ id, razon: razon.trim() || undefined });
@@ -98,6 +103,10 @@ export function ReactivarUsuarioButton({
   const { run, isPending } = useServerAction(updateUsuario, {
     successMessage: `${nombre} reactivado`,
   });
+
+  // Solo `admin` puede reactivar; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   return (
     <Button

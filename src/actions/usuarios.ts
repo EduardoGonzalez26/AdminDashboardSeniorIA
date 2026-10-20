@@ -9,7 +9,7 @@
  * en el borrado la escribe la propia RPC dentro de su transacción.
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireAdmin, requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getClientIp, registrarAuditoria } from "@/lib/audit";
 import { hashTelefonoE164 } from "@/lib/anonymization";
@@ -140,7 +140,7 @@ export async function listUsuarios(
   input: ListUsuariosInput = {},
 ): Promise<ActionResult<Paginated<UsuarioRow>>> {
   return safeAction(async () => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
     const { page, pageSize, from, to } = normalizePagination(input);
 
@@ -176,7 +176,7 @@ export async function getUsuario(
   input: { id: string },
 ): Promise<ActionResult<UsuarioDetalle>> {
   return safeAction(async (): Promise<UsuarioDetalle> => {
-    await requireAdmin();
+    await requireReadAccess();
     const id = parseInput(uuidSchema, input.id);
     const client = getServiceClient();
 

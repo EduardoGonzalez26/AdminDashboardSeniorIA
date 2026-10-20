@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createCuidador, updateCuidador } from "@/actions/cuidadores";
 import { toast } from "@/components/ui/use-toast";
+import { useIsAdmin } from "@/components/layout/admin-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,6 +69,10 @@ export function CuidadorFormDialog({
   const [usuarioId, setUsuarioId] = React.useState(cuidador?.usuario_id ?? "");
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  // Solo `admin` puede crear/editar cuidadores; el `manager` no ve el control.
+  const isAdmin = useIsAdmin();
+  if (!isAdmin) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

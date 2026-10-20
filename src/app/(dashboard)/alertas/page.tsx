@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { BellRing, CheckCircle2 } from "lucide-react";
 import { listAlertas } from "@/actions/alertas";
+import { getCurrentAdminAction } from "@/actions/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UsuarioCelda } from "@/components/shared/usuario-cell";
@@ -32,7 +33,11 @@ export default async function AlertasPage({
   const page = pageParam(searchParams);
   const resuelta = boolParam(searchParams, "resuelta");
 
-  const res = await listAlertas({ page, pageSize: 25, resuelta });
+  const [res, current] = await Promise.all([
+    listAlertas({ page, pageSize: 25, resuelta }),
+    getCurrentAdminAction(),
+  ]);
+  const isAdmin = current.ok && current.data?.role === "admin";
 
   const filters = [
     {
@@ -75,7 +80,7 @@ export default async function AlertasPage({
                 <TableHead className="max-w-md">Mensaje</TableHead>
                 <TableHead>Usuario</TableHead>
                 <TableHead>Estado</TableHead>
-                <TableHead className="w-28">Acción</TableHead>
+                {isAdmin ? <TableHead className="w-28">Acción</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -104,23 +109,25 @@ export default async function AlertasPage({
                       {a.resuelta ? "Resuelta" : "Abierta"}
                     </StatusBadge>
                   </TableCell>
-                  <TableCell className="align-top">
-                    {a.resuelta ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Resuelta
-                      </span>
-                    ) : (
-                      <ResolverAlertaDialog
-                        id={a.id}
-                        trigger={
-                          <Button variant="outline" size="sm">
-                            Resolver
-                          </Button>
-                        }
-                      />
-                    )}
-                  </TableCell>
+                  {isAdmin ? (
+                    <TableCell className="align-top">
+                      {a.resuelta ? (
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Resuelta
+                        </span>
+                      ) : (
+                        <ResolverAlertaDialog
+                          id={a.id}
+                          trigger={
+                            <Button variant="outline" size="sm">
+                              Resolver
+                            </Button>
+                          }
+                        />
+                      )}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

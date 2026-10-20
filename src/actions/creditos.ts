@@ -4,7 +4,7 @@
  * Módulo 8 — Créditos (estado actual de ElevenLabs + historial en BD).
  */
 import { safeAction } from "@/lib/result";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getSubscriptionUsage } from "@/lib/elevenlabs";
 import { normalizePagination, paginated } from "@/lib/pagination";
@@ -18,7 +18,7 @@ import type {
 
 export async function getCreditos(): Promise<ActionResult<CreditosActuales>> {
   return safeAction(async (): Promise<CreditosActuales> => {
-    await requireAdmin();
+    await requireReadAccess();
     let usados: number | null = null;
     let total: number | null = null;
     let fuente: CreditosActuales["fuente"] = "desconocida";
@@ -47,7 +47,7 @@ export async function listHistorialCreditos(
   input: ListHistorialCreditosInput = {},
 ): Promise<ActionResult<Paginated<HistorialCreditosRow>>> {
   return safeAction(async () => {
-    await requireAdmin();
+    await requireReadAccess();
     const client = getServiceClient();
     const { page, pageSize, from, to } = normalizePagination(input);
 

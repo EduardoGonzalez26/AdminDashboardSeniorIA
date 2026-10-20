@@ -24,7 +24,7 @@ import { buildReporte } from "@/lib/reportes/build";
 import { buildReporteCsv } from "@/lib/reportes/csv";
 import { buildReportePdf } from "@/lib/reportes/pdf";
 import { mxTodayYmd } from "@/lib/reportes/rango";
-import { requireAdmin } from "@/lib/supabase/auth";
+import { requireReadAccess } from "@/lib/supabase/auth";
 import { parseInput, reporteExportQuerySchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -40,9 +40,9 @@ export async function GET(request: Request): Promise<Response> {
     });
     const input = parseInput(reporteExportQuerySchema, query);
 
-    const admin = await requireAdmin();
+    const admin = await requireReadAccess();
     // `generadoPor` queda en los metadatos del archivo; el contract lo pide.
-    const data = await buildReporte(input, admin.email ?? "admin");
+    const data = await buildReporte(input, admin.email ?? "usuario");
 
     // Auditoría best-effort: no bloquea la descarga si falla (ver 0010 arriba).
     try {
